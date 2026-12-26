@@ -1,5 +1,4 @@
 import '@fontsource/jersey-10/latin-400.css'
-import '@fontsource/changa-one/latin-400.css'
 import './style.css'
 import * as view from './view.js'
 import { parts, part, size, dynamic, adjustable, footprint, spheres } from './parts.js'

@@ -17,7 +17,9 @@ test('share metadata exposes the game and its large image without JavaScript', (
   for (const prefix of ['og', 'twitter']) {
     assert.equal(tags.get(prefix + ':title'), 'The Contraption Lab')
     assert.ok(tags.get(prefix + ':description'))
-    assert.equal(tags.get(prefix + ':image'), site + 'preview.png')
+    const image = new URL(tags.get(prefix + ':image'))
+    assert.equal(image.origin + image.pathname, site + 'preview.png')
+    assert.equal(image.href, tags.get('og:image'))
     assert.ok(tags.get(prefix + ':image:alt'))
   }
 })

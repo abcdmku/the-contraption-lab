@@ -33,9 +33,7 @@
   margin: 0 0 var(--gap);
   padding-bottom: 0.14em;
   font-size: clamp(24px, min(6.4dvh, 6.8vw), 60px);
-  color: #fff643;
-  text-shadow: 2px 4px #f95725;
-  -webkit-text-stroke-color: #3a0b16;
+  color: #fffbd4;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -178,7 +176,6 @@
   background: #171033;
   font-size: clamp(14px, min(3.9dvh, 2.58vw), 30px);
   padding: 3px 0;
-  text-shadow: 1px 2px #8a2457;
   white-space: nowrap;
 }
 .billing {
@@ -294,7 +291,6 @@ main.screening {
 #feature {
   background: #211644;
   color: #fff359;
-  text-shadow: 2px 2px #9e1533;
   font-size: clamp(20px, min(3.25vw, 4.5dvh), 48px);
   padding: 0.13em 0;
 }

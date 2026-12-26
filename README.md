@@ -1,6 +1,6 @@
 # The Contraption Lab
 
-[Play in the browser](https://abcdmku.github.io/the-contraption-lab/) · [Watch the 30-second demo](https://abcdmku.github.io/the-contraption-lab/demo.mp4)
+[Play in the browser](https://abcdmku.github.io/the-contraption-lab/) · [Watch the 30-second demo](https://abcdmku.github.io/the-contraption-lab/demo.mp4?v=2)
 
 [![The Contraption Lab with a spinning paddle, gears and falling balls](public/preview.png)](https://abcdmku.github.io/the-contraption-lab/)
 
@@ -95,4 +95,4 @@ Three.js renders the models. Rapier advances the world at 120 fixed steps per si
 
 The tutorial reference sheet supplied for this project credits David Morris (Gary Master), 2007. The Incredible Machine 3 is the inspiration for the workshop. No original game executable or soundtrack is bundled.
 
-Third-party dependencies include Three.js, Rapier, Jersey 10 and Changa One. See the [third-party notices](public/third-party-notices.txt).
+Third-party dependencies include Three.js, Rapier and Jersey 10. See the [third-party notices](public/third-party-notices.txt).
