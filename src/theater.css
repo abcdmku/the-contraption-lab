@@ -34,6 +34,9 @@
   padding-bottom: 0.14em;
   font-size: clamp(24px, min(6.4dvh, 6.8vw), 60px);
   color: #fffbd4;
+  text-shadow:
+    0 0.045em #ffac16,
+    0.045em 0.09em #100929;
   display: flex;
   align-items: center;
   justify-content: center;

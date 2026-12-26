@@ -535,8 +535,18 @@ h1 {
     400 clamp(22px, min(6vh, 8.5vw), 60px)/1 'Jersey 10',
     monospace;
   color: #141c42;
+  text-shadow: 0 0.045em #ffc44c;
   letter-spacing: 0.02em;
   margin: 10px 0 18px;
+}
+.wordmark {
+  display: block;
+  width: 576px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 192 / 17;
+  margin-inline: auto;
+  image-rendering: pixelated;
 }
 h2 {
   font-size: 1.38em;
@@ -649,13 +659,8 @@ p {
   color: #17275b;
   font-size: clamp(20px, 3.3vw, 32px);
 }
-#loading div {
-  font:
-    400 clamp(24px, 8.5vw, 76px)/1 'Jersey 10',
-    monospace;
-  color: #10183b;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+#loading .wordmark {
+  width: min(88vw, 960px);
 }
 [hidden] {
   display: none !important;

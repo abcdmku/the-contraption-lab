@@ -1,6 +1,6 @@
 # The Contraption Lab
 
-[Play in the browser](https://abcdmku.github.io/the-contraption-lab/) · [Watch the 30-second demo](https://abcdmku.github.io/the-contraption-lab/demo.mp4?v=2)
+[Play in the browser](https://abcdmku.github.io/the-contraption-lab/) · [Watch the 30-second demo](https://abcdmku.github.io/the-contraption-lab/demo.mp4?v=3)
 
 [![The Contraption Lab with a spinning paddle, gears and falling balls](public/preview.png)](https://abcdmku.github.io/the-contraption-lab/)
 

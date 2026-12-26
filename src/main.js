@@ -1,5 +1,6 @@
 import '@fontsource/jersey-10/latin-400.css'
 import './style.css'
+import wordmark from './wordmark.png'
 import * as view from './view.js'
 import { parts, part, size, dynamic, adjustable, footprint, spheres } from './parts.js'
 import { icon, stippling } from './icons.js'
@@ -906,7 +907,7 @@ function tunePart() {
 }
 function menu() {
   modal(
-    'THE CONTRAPTION LAB',
+    `<img class="wordmark" src="${wordmark}" alt="The Contraption Lab">`,
     '<h2>' +
       (remix ? goalText() : index === -1 ? 'Free build' : 'Puzzle ' + (index + 1) + ' • ' + level.title) +
       '</h2><p>' +

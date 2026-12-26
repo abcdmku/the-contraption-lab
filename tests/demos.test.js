@@ -43,6 +43,26 @@ test('Laser Loom frames both launches and finishes its camera move before the re
   assert.deepEqual(directedShot(show, show.duration), directedShot(show, Infinity))
 })
 
+test('Spiral Snooker pulls back in time to see both banks and the paired targets', (t) => {
+  const show = findShow('bankshot')
+  const take = new Take(show)
+  t.after(() => take.dispose())
+  const balls = take.sim.nodes.filter((node) => node.type === 'cueBall')
+  assert.equal(balls.length, 2)
+  const [, [start], [end]] = show.cues
+  for (let tick = Math.round(start / dt); tick <= Math.round(end / dt); tick += 4) {
+    take.advance(tick)
+    const [cx, cy, zoom, yaw, pitch] = directedShot(show, tick * dt)
+    // A 3:2 viewport has the smallest visible span on both axes.
+    for (const ball of balls) {
+      const { x, y } = ball.body.translation()
+      const dx = (x - cx) * Math.cos(yaw)
+      const dy = (y - cy) * Math.cos(pitch) - (x - cx) * Math.sin(yaw) * Math.sin(pitch)
+      assert.ok(Math.abs(dx) + 0.4 <= 12.12 / zoom && Math.abs(dy) + 0.4 <= 8.08 / zoom)
+    }
+  }
+})
+
 function pose(take) {
   return take.sim.nodes.map(({ type, body, spent, active }) => [
     type,
