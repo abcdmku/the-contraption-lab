@@ -1,6 +1,6 @@
 import { size, dynamic, rad } from './parts.js'
 
-// Short automatic leads, drive belts and optical links. Lengths are in board units.
+// Maximum distance between the centers of devices that connect automatically.
 const outputs = {
   switch: { outlet: 2.6 },
   outlet: { motor: 2.6, mixer: 2.6, lamp: 2.6, bomb: 2.6, jack: 2.6 },
