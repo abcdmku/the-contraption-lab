@@ -1,0 +1,228 @@
+import { part } from '../parts.js'
+
+const p = (type, x, y, angle = 0) => part(type, x, 0, angle, y)
+const rail = (type, x, y, length, angle = 0) => ({ ...p(type, x, y, angle), length })
+const tiles = (start, count, spacing, y) =>
+  Array.from({ length: count }, (_, i) => p('domino', start + i * spacing, y))
+
+const viaduct = {
+  title: 'Missing Links',
+  goal: 'Ring the bell at the end of the domino line.',
+  stock: { plank: 2 },
+  hint: 'Look under the dominoes. Bridge both gaps so the bowling ball starts a continuous chain.',
+  win: 'power',
+  target: 'bell',
+  fixed: [
+    p('bowling', -10.5, 10),
+    p('pulley', -6.9, 14.25),
+    rail('girder', -6.025, 6.56, 3.95),
+    rail('girder', 0.25, 6.56, 1.58),
+    rail('girder', 7.3, 6.56, 5.4),
+    ...[-6, 0.25, 8.25].flatMap((x) => [rail('logs', x, 3.8, 4.96, 90), p('stone', x, 1.02)]),
+    ...tiles(-6, 11, 1.25, 7),
+    p('bell', 8.25, 7),
+  ],
+  links: [[0, 1]],
+  solution: [p('plank', -2.25, 6.75), p('plank', 2.75, 6.75)],
+}
+
+const peaks = {
+  title: 'Twin Peaks',
+  goal: 'Ring both bells in the towers.',
+  stock: { weight: 2 },
+  hint: 'Drop a weight down each wooden chute from the height of the bells. Both baseballs need a good kick.',
+  win: 'power',
+  target: 'bell',
+  count: 2,
+  fixed: [-1, 1].flatMap((d) => [
+    p('seesaw', 5 * d, 4),
+    p('baseball', 3.25 * d, 4.75),
+    p('stone', 3.5 * d, 3.89),
+    p('bell', 3.75 * d, 11, 180),
+    rail('girder', 3.75 * d, 11.9, 3),
+    rail('pipe', 2.5 * d, 9, 5.5, 90),
+    rail('pipe', 5 * d, 9, 5.5, 90),
+    rail('girder', 5.75 * d, 3.05, 6),
+    rail('logs', 8 * d, 6.86, 6.75, 90),
+    rail('logs', 5.75 * d, 8.25, 4, 90),
+  ]),
+  solution: [p('weight', 6.75, 11.75), p('weight', -6.75, 11.75)],
+}
+
+const lift = {
+  title: 'Lift Service',
+  count: 2,
+  goal: 'Use the two lifts to light both bulbs.',
+  stock: { weight: 1, outlet: 2 },
+  hint: 'The left switch faces down. Make the right lift heavier, then put an outlet between each switch and its bulb.',
+  win: 'power',
+  target: 'lamp',
+  fixed: [
+    p('weight', -7, 6.25),
+    p('pulley', -7, 14.25),
+    p('pulley', 7, 14.25),
+    p('weight', 7, 6.25),
+    p('switch', 7, 1.4),
+    p('lamp', 3, 1.5),
+    rail('bricks', 4, 0.9, 3.4),
+    p('switch', -7, 11.25, 180),
+    p('lamp', -3, 11),
+    rail('bricks', -4, 10.44, 3.4),
+    ...[-7.875, -6.125, 6.125, 7.875].map((x) => rail('pipe', x, 6.15, 9.75, 90)),
+    rail('girder', -7, 0.95, 3),
+    rail('girder', 7, 0.95, 3),
+  ],
+  links: [[0, 1, 2, 3]],
+  solution: [p('weight', 7, 9), p('outlet', -5, 11), p('outlet', 5, 1.5)],
+}
+
+const cradle = {
+  title: 'Tick Tock',
+  goal: 'Start the mixer with a swing of the cradle.',
+  stock: { switch: 1, outlet: 2 },
+  hint: 'Catch the last ball on its outward swing with a switch. Wire the upper motor and the lower mixer separately.',
+  win: 'power',
+  target: 'mixer',
+  fixed: [
+    p('bounce', -7.5, 10.5),
+    p('pulley', -3, 14.5),
+    ...[-2, -1, 0, 1, 2].flatMap((x) => [p('bounce', x, 8.25), p('pulley', x, 14.5)]),
+    rail('girder', -0.5, 15.4, 7),
+    p('motor', 8, 8.25),
+    p('gear', 8, 4.75),
+    p('switch', 6.5, 5),
+    p('mixer', 2.5, 4.75),
+    rail('plank', 5.25, 4.5, 7.5),
+  ],
+  links: [
+    [0, 1],
+    [2, 3],
+    [4, 5],
+    [6, 7],
+    [8, 9],
+    [10, 11],
+  ],
+  solution: [p('switch', 4, 8.5), p('outlet', 6, 8.25), p('outlet', 4.5, 4.75)],
+}
+
+const pressure = {
+  title: 'Back Pressure',
+  goal: 'Release the bowling ball and land it in the basket.',
+  stock: { spring: 1, weight: 1, plank: 1 },
+  hint: 'Bounce the weight up to the button. Place the spare plank a little lower than the end of the ramp, with the same downhill slope.',
+  win: 'catch',
+  target: 'bowling',
+  fixed: [
+    p('bowling', -10, 13.25),
+    p('belt', -9, 12),
+    p('gate', -6.75, 12.5),
+    p('button', -9, 6, 180),
+    rail('bricks', -9, 6.17, 3.2),
+    rail('pipe', -10.5, 3.42, 5.8, 90),
+    rail('pipe', -7.5, 3.42, 5.8, 90),
+    rail('stone', -9, 0.15, 3.6),
+    rail('plank', -4, 11.75, 5.1, -15),
+    rail('girder', 7.5, 1, 4),
+    p('basket', 7.5, 1.44),
+    rail('pipe', 9, 5.6, 8.4, 90),
+    rail('plank', -2, 7, 3.4, 15),
+  ],
+  solution: [p('spring', -9, 0.75), p('weight', -9, 2), p('plank', 0.25, 9.5, -15)],
+}
+
+const night = {
+  title: 'Barrel Dispatch',
+  goal: 'Get the red ball into the basket on the left.',
+  stock: { plank: 1, belt: 2 },
+  hint: 'Support the middle dominoes to trip the gate. Flip both belts to run left and place them just below the first one.',
+  win: 'catch',
+  target: 'ball',
+  fixed: [
+    p('belt', -9.5, 11.9),
+    p('drum', -10, 12.5),
+    rail('girder', -4.75, 10.56, 6),
+    rail('girder', 4.75, 10.56, 6),
+    ...tiles(-6, 11, 1, 11),
+    p('button', 5.5, 11),
+    p('gate', 3, 6.5),
+    p('belt', 5, 6, 180),
+    p('ball', 6, 6.75),
+    rail('pipe', 7, 7.7, 3.5, 90),
+    p('basket', -8, 1),
+    rail('stone', -8, 0.44, 4),
+    rail('pipe', -9.45, 3.25, 5, 90),
+  ],
+  solution: [p('plank', 0, 10.75), p('belt', 0.75, 5.5, 180), p('belt', -2.75, 5.5, 180)],
+}
+
+const sideways = {
+  title: 'Sideways Pull',
+  goal: 'Light both bulbs with the hanging steel balls.',
+  stock: { magnet: 2, outlet: 2, gear: 1 },
+  hint: 'Put a magnet just above each sideways switch. Fill the gaps on the shelves with outlets and fit a gear below the motor.',
+  win: 'power',
+  target: 'lamp',
+  count: 2,
+  fixed: [
+    p('pulley', -1.5, 13.5),
+    p('steel', -1.5, 6),
+    p('pulley', 1.5, 13.5),
+    p('steel', 1.5, 6),
+    ...[-1, 1].flatMap((d) => [p('switch', d * 4.25, 6.5, d * -90), rail('plank', d * 7, 6.2, 6.5)]),
+    p('motor', 8.5, 6.5),
+    p('lamp', -8.5, 6.5),
+    p('switch', 7, 3),
+    p('lamp', 3, 2.75),
+    p('outlet', 5, 2.75),
+    rail('girder', 6, 2.3, 8),
+    rail('girder', 0, 14.4, 4.6),
+  ],
+  links: [
+    [0, 1],
+    [2, 3],
+  ],
+  solution: [
+    p('magnet', 4.75, 8, -90),
+    p('magnet', -4.75, 8, -90),
+    p('outlet', 6.5, 6.5),
+    p('outlet', -6.5, 6.5),
+    p('gear', 8.5, 2.75),
+  ],
+}
+
+const mission = {
+  title: 'Mission Control',
+  goal: 'Launch the rocket using the counterweight.',
+  stock: { weight: 1, outlet: 2, gear: 1, magnifier: 1 },
+  hint: 'Load the far left weight to trip the high switch. Connect both switches to outlets, fit a gear beneath the pulley and focus the light on the fuse.',
+  win: 'power',
+  target: 'rocket',
+  fixed: [
+    p('weight', -10, 7),
+    p('pulley', -10, 14.5),
+    p('pulley', -5, 14.5),
+    p('weight', -5, 7),
+    p('switch', -5, 11.75, 180),
+    p('motor', -1, 11.5),
+    p('pulley', -1, 8),
+    p('switch', 0.5, 4.5),
+    p('lamp', 4.5, 4.25),
+    p('rocket', 8.25, 5.25),
+    rail('bricks', 1.5, 3.69, 7.8),
+    rail('stone', -2, 10.94, 3.65),
+    rail('girder', 8.25, 4.8, 1.35),
+    ...[-10.9, -9.1, -5.9, -4.1].map((x) => rail('pipe', x, 6.4, 10.5, 90)),
+    rail('girder', -7.5, 0.93, 7.5),
+    rail('girder', -7.5, 15.4, 7.5),
+  ],
+  links: [[0, 1, 2, 3]],
+  solution: [
+    p('weight', -10, 9.25),
+    p('outlet', -3, 11.5),
+    p('gear', -1, 4.25),
+    p('outlet', 2.5, 4.25),
+    p('magnifier', 7, 4.5),
+  ],
+}
+
+export default [viaduct, peaks, lift, cradle, pressure, night, sideways, mission]

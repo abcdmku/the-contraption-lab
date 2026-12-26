@@ -18,6 +18,8 @@ const blaze = luminous(0xff4a0a)
 const amber = luminous(0xffcb16)
 const white = luminous(0xfffee8)
 const beam = luminous(0xfff885, 0.31)
+const halo = luminous(0xffb822, 0.16)
+const vapor = luminous(0xfffcdf, 0.55)
 
 // These groups survive geometry batching, so every instance can ignite independently.
 function light(g, x, y, z) {
@@ -58,6 +60,9 @@ function flame(g, x, y, z, scale = 1) {
     layer.scale.setScalar(s)
     layer.castShadow = false
   }
+  const glow = orb(body, halo, 0, 0.193, 0, 0.243)
+  glow.scale.y = 1.31
+  glow.castShadow = false
   return fx
 }
 
@@ -131,6 +136,12 @@ function rocket(g) {
   cyl(g, M.aqua, 0, 1.106, 0.261, 0.111, 0.026, 'z')
   orb(g, white, -0.04, 1.148, 0.276, 0.031)
   flame(g, 0, 0.176, 0.05, 1.46).rotation.z = PI
+  for (let i = 0; i < 4; i++) {
+    const puff = group(g, 0, 0, 0, 'exhaust' + i)
+    puff.visible = false
+    orb(puff, vapor, 0, 0, 0, 0.214).castShadow = false
+    orb(puff, vapor, i % 2 ? 0.157 : -0.157, -0.083, 0.018, 0.151).castShadow = false
+  }
 }
 
 function bomb(g) {
@@ -139,18 +150,19 @@ function bomb(g) {
   collar.rotation.z = -0.46
   cyl(collar, M.iron, 0, 0.036, 0, 0.147, 0.157)
   ring(collar, M.brass, 0, 0.109, 0, 0.132, 0.027)
+  const fuse = group(g, 0.249, 1.01, 0, 'fuse')
   cable(
-    g,
+    fuse,
     M.honey,
     [
-      [0.249, 1.01, 0],
-      [0.304, 1.135, 0],
-      [0.386, 1.154, 0],
-      [0.448, 1.086, 0],
+      [0, 0, 0],
+      [0.055, 0.125, 0],
+      [0.137, 0.144, 0],
+      [0.199, 0.076, 0],
     ],
     0.038,
   )
-  orb(g, M.rubber, 0.448, 1.086, 0, 0.041)
+  orb(fuse, M.rubber, 0.199, 0.076, 0, 0.041)
   const fx = light(g, 0.448, 1.086, 0)
   for (let i = 0; i < 9; i++) {
     const a = (i * 2 * PI) / 9,
@@ -167,14 +179,15 @@ function match(g) {
   const coil = []
   for (let i = 0; i <= 80; i++) {
     const a = (8 * PI * i) / 80
-    coil.push([0.199 * Math.cos(a), 0.205 + i * 0.005, 0.199 * Math.sin(a)])
+    coil.push([0.199 * Math.cos(a), i * 0.005, 0.199 * Math.sin(a)])
   }
-  cable(g, M.chrome, coil, 0.04, 90)
-  cyl(g, M.iron, 0, 0.636, 0, 0.254, 0.094)
-  ring(g, M.brass, 0, 0.688, 0, 0.151, 0.046)
-  box(g, M.pine, 0, 0.895, 0, 0.117, 0.479, 0.119, 0.009)
-  orb(g, M.red, 0, 1.143, 0, 0.124).scale.y = 1.265
-  flame(g, 0, 1.176, 0.103, 1.18)
+  cable(group(g, 0, 0.205, 0, 'matchSpring'), M.chrome, coil, 0.04, 90)
+  const stem = group(g, 0, 0, 0, 'matchStem')
+  cyl(stem, M.iron, 0, 0.636, 0, 0.254, 0.094)
+  ring(stem, M.brass, 0, 0.688, 0, 0.151, 0.046)
+  box(stem, M.pine, 0, 0.895, 0, 0.117, 0.479, 0.119, 0.009)
+  orb(stem, M.red, 0, 1.143, 0, 0.124).scale.y = 1.265
+  flame(stem, 0, 1.176, 0.103, 1.18)
 }
 
 function magnifier(g) {
@@ -199,6 +212,12 @@ function magnifier(g) {
   const focus = light(g, 0, 0.995, 0)
   cyl(focus, beam, 0.54, 0, 0, 0.018, 1.068, 'x', 20, 0.338).castShadow = false
   orb(focus, amber, 1.074, 0, 0, 0.06)
+  const glint = group(focus, 1.074, 0, 0.12, 'glint')
+  for (let i = 0; i < 4; ++i) {
+    const ray = box(glint, i % 2 ? amber : white, 0, 0, 0, i % 2 ? 0.28 : 0.49, 0.04, 0.026)
+    ray.rotation.z = (i * PI) / 4
+    ray.castShadow = false
+  }
 }
 
 function flashlight(g) {
@@ -207,7 +226,7 @@ function flashlight(g) {
   cyl(body, M.iron, -0.684, 0, 0, 0.216, 0.126, 'x')
   for (let j = 0; j < 5; j++) ring(body, M.iron, -0.54 + j * 0.08, 0, 0, 0.205, 0.019, 'x')
   box(body, M.gun, 0.049, 0.213, 0, 0.283, 0.088, 0.197)
-  box(body, M.red, 0.064, 0.275, 0, 0.149, 0.061, 0.136)
+  box(group(g, 0, 0, 0, 'lightSwitch'), M.red, 0.024, 0.64, 0, 0.149, 0.061, 0.136)
   ring(body, M.brass, 0.286, 0, 0, 0.216, 0.042, 'x')
   cyl(body, M.chrome, 0.464, 0, 0, 0.334, 0.313, 'x', 32, 0.217)
   cyl(body, M.gun, 0.649, 0, 0, 0.361, 0.133, 'x')

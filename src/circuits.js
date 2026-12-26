@@ -1,13 +1,5 @@
 import { size, dynamic, rad } from './parts.js'
-
-// Maximum distance between the centers of devices that connect automatically.
-const outputs = {
-  switch: { outlet: 2.6 },
-  outlet: { motor: 2.6, mixer: 2.6, lamp: 2.6, bomb: 2.6, jack: 2.6 },
-  motor: { gear: 4, pulley: 4, jack: 2.7, switch: 2 },
-  pulley: { gear: 4, pulley: 4, switch: 2, jack: 2.7 },
-  gear: { gear: 1.85, pulley: 4, switch: 2, jack: 2.7 },
-}
+import { gearsMesh, leads, outputKind, packWire } from './connections.js'
 const switches = new Set(['switch', 'flashlight', 'match'])
 const fuses = new Set(['candle', 'match', 'rocket', 'bomb'])
 const delays = { wire: 0.13, belt: 0.26, light: 0.17, fire: 0.31 }
@@ -22,6 +14,8 @@ const cues = {
   pulley: 'click',
   rocket: 'whoosh',
   jack: 'squeak',
+  belt: 'motor',
+  fan: 'whoosh',
 }
 
 // Resolve all offsets in each part's local frame. The lens, bulb and wicks
@@ -48,8 +42,6 @@ function frame(item, index) {
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
 function link(a, b) {
-  const range = outputs[a.type]?.[b.type]
-  if (range && distance(a, b) <= range) return a.type === 'outlet' || a.type === 'switch' ? 'wire' : 'belt'
   if (b.type === 'magnifier') {
     const lens = b.point(0, 1)
     if (a.type === 'lamp' && distance(lens, a.point(0, 1.12)) <= 2.7) return 'light'
@@ -70,16 +62,14 @@ function link(a, b) {
 function components(items) {
   return items
     .map((item, i) =>
-      outputs[item.type] ||
-      fuses.has(item.type) ||
-      ['mixer', 'lamp', 'flashlight', 'magnifier', 'jack'].includes(item.type)
+      switches.has(item.type) || fuses.has(item.type) || item.type === 'lamp' || item.type === 'magnifier'
         ? frame(item, i)
         : null,
     )
     .filter(Boolean)
 }
 
-function links(devices) {
+function opticalLinks(devices) {
   const edges = []
   for (const a of devices)
     for (const b of devices) {
@@ -90,38 +80,70 @@ function links(devices) {
   return edges
 }
 
-export function connections(items) {
-  return links(components(items))
+// Return one record for each visible lead, plus optical and fire paths.
+export function connections(items, plan = {}) {
+  return [...leads(items, plan), ...opticalLinks(components(items))]
 }
 
 // The static network survives between ticks. Spawners add potential switch
 // triggers during play, so refresh on an addition as well as on reset.
 const circuits = new WeakMap()
-function compile(nodes) {
+const emptyPlan = {}
+
+// Call after all bodies are created and before the first drive step. The same
+// physical lead may pass torque either way (e.g. pulley to gear), without
+// rendering two belts. Never apply generic delays to pack-specific devices.
+export function prepareCircuits(nodes, plan = emptyPlan) {
   const devices = components(nodes)
   const sensors = devices.filter((d) => switches.has(d.type))
   const bombs = devices.filter((d) => d.type === 'bomb')
+  const edges = opticalLinks(devices)
+  for (const n of nodes) {
+    n.powerInputs = []
+    n.powerOutputs = []
+    if (n.type === 'belt' || n.type === 'fan' || n.type === 'jack') n.wired = false
+  }
+  function connect(from, to, kind, manual) {
+    const a = nodes[from],
+      b = nodes[to]
+    if (packWire(a.type, b.type)) {
+      a.powerOutputs.push(b)
+      b.powerInputs.push(a)
+    } else {
+      if (b.type === 'belt' || b.type === 'fan' || b.type === 'jack') b.wired = true
+      edges.push({ from, to, kind, mesh: gearsMesh(a, b, manual) })
+    }
+  }
+  for (const { from, to, kind, manual } of leads(nodes, plan)) {
+    connect(from, to, kind, manual)
+    if (outputKind(nodes[to].type, nodes[from].type) === kind) connect(to, from, kind, manual)
+  }
   const movers = nodes
     .filter((n) => dynamic.includes(n.type))
     .map((n) => ({
       node: n,
-      radius: Math.min(...size(n.type).slice(0, 2)) / 2,
+      reach: Math.hypot(...size(n.type).slice(0, 2)) / 2,
     }))
-  return { count: nodes.length, sensors, bombs, movers, edges: links(devices) }
+  circuits.set(nodes, { count: nodes.length, sensors, bombs, movers, edges, plan })
 }
 
-// A disk against the rotated housing. The small clearance covers the narrow
-// gap a resting Rapier contact may leave between the ball and the switch.
-function touches(d, pos, radius) {
-  const x = pos.x - d.x,
-    y = pos.y - d.y
-  const dx = Math.max(0, Math.abs(x * d.c + y * d.s) - d.w / 2)
-  const dy = Math.max(0, Math.abs(y * d.c - x * d.s) - d.h / 2)
-  return dx * dx + dy * dy <= (radius + 0.055) ** 2
+// A tilted domino can touch an actuator with its tip even when the center is
+// far away. After a cheap distance check, let Rapier test the actual shapes.
+function touches(sensor, housing, mover, reach) {
+  if (mover.spent || !mover.body.isEnabled()) return false
+  const pos = mover.body.translation()
+  if (Math.hypot(pos.x - sensor.x, pos.y - sensor.y) > reach + Math.hypot(sensor.w, sensor.h) / 2 + 0.055)
+    return false
+  for (let i = 0; i < mover.body.numColliders(); i++) {
+    const hit = mover.body.collider(i)
+    if (!hit.isSensor() && housing.contactCollider(hit, 0.055)) return true
+  }
+  return false
 }
 
-export function power(nodes, time, sound = () => {}) {
-  if (circuits.get(nodes)?.count !== nodes.length) circuits.set(nodes, compile(nodes))
+export function power(nodes, time, sound = () => {}, plan = emptyPlan) {
+  const cached = circuits.get(nodes)
+  if (cached?.count !== nodes.length || cached.plan !== plan) prepareCircuits(nodes, plan)
   const { sensors, bombs, movers, edges } = circuits.get(nodes)
   function activate(n, source) {
     n.active = true
@@ -132,17 +154,21 @@ export function power(nodes, time, sound = () => {}) {
   for (const sensor of sensors) {
     const n = nodes[sensor.index]
     if (n.active) continue
-    for (const { node, radius } of movers) {
-      if (!node.spent && touches(sensor, node.body.translation(), radius)) {
+    const housing = n.body.collider(0)
+    for (const { node, reach } of movers) {
+      if (touches(sensor, housing, node, reach)) {
         activate(n, null)
         break
       }
     }
   }
-  for (const { from, to, kind } of edges) {
+  for (const { from, to, kind, mesh } of edges) {
     const a = nodes[from],
       b = nodes[to]
-    if (!a.active || b.active || time - (a.activatedAt || 0) < delays[kind]) continue
+    if (!a.active || a.spent || b.active || b.spent || time - (a.activatedAt || 0) < delays[kind]) continue
+    // Only a direct gear mesh reverses torque. Store the result once, when
+    // this particular driver wins the race to activate the wheel.
+    if (kind === 'belt') b.driveSign = (a.driveSign ?? 1) * (mesh ? -1 : 1)
     activate(b, from)
   }
   for (const { index } of bombs) {

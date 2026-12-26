@@ -1,4 +1,5 @@
 ﻿// Dimensions in workshop units. Positions are measured at the bottom of each part.
+import { definitions, keys } from './packs/registry.js'
 export const parts = {
   spring: ['Spring', 2.1, 0.74, 1.85, 'Launches anything that lands on the plate.'],
   ramp: ['Ramp', 3.6, 1.64, 1.65, 'A downhill track. Rotate to change direction.'],
@@ -80,9 +81,32 @@ Object.assign(parts, {
   cannon: ['Cannon', 2, 1.3, 1, 'Fires a ball when the machine starts.'],
   ballbox: ['Dispenser', 1.55, 1.7, 1.1, 'Drops a ball when the machine starts.'],
 })
-export const spheres = ['ball', 'steel', 'bounce', 'balloon', ...Object.keys(sports)]
-export const dynamic = [...spheres, 'domino', 'block', 'drum', 'seesaw', 'blimp', 'weight']
-export const adjustable = ['bricks', 'pipe', 'girder', 'stone', 'plank', 'belt', 'logs']
+for (const key of keys) {
+  if (Object.hasOwn(parts, key)) throw new Error('Duplicate part ' + key)
+  parts[key] = definitions[key].part
+}
+const baseSpheres = ['ball', 'steel', 'bounce', 'balloon', ...Object.keys(sports)]
+export const spheres = [...baseSpheres, ...keys.filter((k) => definitions[k].sphere)]
+export const dynamic = [
+  ...baseSpheres,
+  'domino',
+  'block',
+  'drum',
+  'seesaw',
+  'blimp',
+  'weight',
+  ...keys.filter((k) => definitions[k].dynamic),
+]
+export const adjustable = [
+  'bricks',
+  'pipe',
+  'girder',
+  'stone',
+  'plank',
+  'belt',
+  'logs',
+  ...keys.filter((k) => definitions[k].adjustable),
+]
 export const tilt = (type) => (type === 'tower' ? -0.52 : -0.39)
 export const rampLength = (type) => (type === 'tower' ? 5.1 : 3.7)
 export const rampMiddle = (type) => (type === 'tower' ? 2.64 : 0.86)

@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { mat as M, standard } from './materials.js'
-import { PI, group, mesh, box, cyl, ring, orb, bolt, rod, cable } from './shapes.js'
+import { mat as M, standard, paint } from './materials.js'
+import { PI, group, mesh, box, cyl, ring, orb, bolt, rod, cable, plate } from './shapes.js'
 
 const enamel = standard(0x1bb625, 0.23, 0.23)
 const trim = standard(0x087124, 0.21, 0.28)
@@ -17,6 +17,18 @@ const glass = new T.MeshPhysicalMaterial({
 })
 const light = new T.MeshBasicMaterial({ color: 0xffee52, toneMapped: false })
 const hot = new T.MeshBasicMaterial({ color: 0xffffe1, toneMapped: false })
+const green = new T.MeshBasicMaterial({ color: 0x57ff45, toneMapped: false })
+
+// Recessed pilot lights use a separate lens for the energized state.
+// Each clone toggles its own group without changing the shared glass.
+function pilot(g, x, y, z, r) {
+  cyl(g, M.gun, x, y, z, r * 1.3, 0.035, 'z', 18)
+  cyl(g, M.jade, x, y, z + 0.02, r, 0.015, 'z', 18)
+  const lens = group(g, x, y, z + 0.03, 'powerPilot')
+  lens.visible = false
+  cyl(lens, green, 0, 0, 0, r, 0.012, 'z', 18)
+  cyl(lens, hot, -0.2 * r, 0.19 * r, 0.008, r * 0.36, 0.007, 'z', 12)
+}
 
 function lathe(g, material, x, profile) {
   const pts = profile.map(([r, y]) => new T.Vector2(r, y))
@@ -32,7 +44,7 @@ function motor(g) {
     for (let z of [-0.337, 0.337]) bolt(g, x, 0.21, z, 0.055, 'y')
   }
 
-  const drum = group(g, 0.053, 0.88, -0.059)
+  const drum = group(g, 0.053, 0.88, -0.059, 'motorHousing')
   cyl(drum, M.red, 0, 0, 0, 0.426, 1.16, 'x', 48)
   for (let side of [-1, 1]) {
     cyl(drum, M.gun, side * 0.51, 0, 0, 0.435, 0.072, 'x', 48)
@@ -50,6 +62,7 @@ function motor(g) {
     box(drum, M.brass, 0, 0.13 + i * 0.043, 0.411 - i * 0.022, 0.64, 0.022, 0.052, 0.008)
   }
   box(drum, M.gun, 0.23, 0.482, -0.045, 0.433, 0.164, 0.31)
+  pilot(g, 0.31, 0.825, 0.364, 0.081)
   for (let x of [0.12, 0.34]) {
     cyl(drum, M.brass, x, 0.61, -0.045, 0.063, 0.103)
     cyl(drum, x < 0.2 ? M.red : M.rubber, x, 0.65, -0.045, 0.066, 0.034)
@@ -73,8 +86,10 @@ function motor(g) {
   for (let j = 0; j < 5; j++) {
     const spoke = group(pulley)
     spoke.rotation.z = (j * 2 * PI) / 5
-    box(spoke, M.chrome, 0, 0.212, 0, 0.064, 0.266, 0.057, 0.016)
+    box(spoke, j === 0 ? M.yellow : M.chrome, 0, 0.212, 0, 0.074, 0.266, 0.057, 0.016)
   }
+  cyl(pulley, M.yellow, 0, 0.327, 0.053, 0.063, 0.018, 'z', 18)
+  cyl(pulley, M.gun, 0, 0.327, 0.064, 0.026, 0.01, 'z', 8)
   cyl(pulley, M.brass, 0, 0, 0, 0.131, 0.1, 'z')
   cyl(pulley, M.iron, 0, 0, 0.058, 0.074, 0.025, 'z', 6)
 }
@@ -82,7 +97,11 @@ function motor(g) {
 function outlet(g) {
   box(g, M.gun, 0, 0.675, -0.035, 1, 1.35, 0.34, 0.076)
   box(g, yellow, 0, 0.675, 0.048, 0.984, 1.335, 0.267, 0.074)
+  pilot(g, 0.355, 0.675, 0.18, 0.085)
+  const live = group(g, 0, 0.675, 0.201, 'socketPower')
+  live.visible = false
   for (let s of [-1, 1]) {
+    ring(live, green, 0, s * 0.299, 0, 0.272, 0.023, 'z')
     const face = group(g, 0, 0.675 + s * 0.299, 0.18)
     cyl(face, M.gun, 0, 0, 0, 0.281, 0.024, 'z')
     cyl(face, M.white, 0, 0, 0.015, 0.246, 0.026, 'z')
@@ -144,8 +163,23 @@ function lamp(g) {
     profile.map(([r, y]) => [r * 0.945, y - 0.014]),
   ).castShadow = false
   orb(lit, hot, 0, 1.133, 0, 0.37).scale.set(0.84, 0.9, 1.18)
+  const rays = group(lit, 0, 1.153, 0, 'lampRays')
+  const halo = new T.MeshBasicMaterial({
+    map: paint(128, 128, (ctx) => {
+      const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+      gradient.addColorStop(0, '#fff7a7')
+      gradient.addColorStop(0.38, '#ffe555ab')
+      gradient.addColorStop(1, '#ffc61100')
+      ctx.fillStyle = gradient
+      ctx.fillRect(0, 0, 128, 128)
+    }),
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  })
+  plate(rays, halo, 0, 0, -0.15, 2.15, 2.15)
   for (let i = 0; i < 9; i++) {
-    const ray = group(lit, 0, 1.153, 0)
+    const ray = group(rays)
     ray.rotation.z = (i - 4) * 0.576
     cyl(ray, light, 0, 0.591, 0, 0.004, 0.214, 'y', 6, 0.048).castShadow = false
   }
@@ -164,8 +198,10 @@ function mixer(g) {
     cyl(g, M.chrome, 0.511, 1.256, s * 0.374, 0.086, 0.035, 'z')
     for (let i = 0; i < 4; i++) box(g, trim, 0.52, 0.63 + i * 0.09, 0.297 * s, 0.279, 0.041, 0.015)
   }
-  rod(g, M.steel, [0.56, 1.14, 0.21], [0.676, 0.912, 0.332], 0.031)
-  orb(g, M.red, 0.676, 0.912, 0.332, 0.073)
+  const speed = group(g, 0.56, 1.14, 0.21, 'mixerSpeed')
+  rod(speed, M.steel, [0, 0, 0], [0.116, -0.228, 0.122], 0.031)
+  orb(speed, M.red, 0.116, -0.228, 0.122, 0.073)
+  pilot(g, 0.505, 0.45, 0.289, 0.069)
   const x = -0.26
   cyl(g, M.iron, x, 0.245, 0, 0.287, 0.087)
   lathe(g, M.steel, x, [
@@ -182,6 +218,24 @@ function mixer(g) {
     [0, 0.319],
   ])
   ring(g, M.chrome, x, 0.768, 0, 0.453, 0.028)
+  const batter = standard(0xffda83, 0, 0.32)
+  cyl(g, batter, x, 0.69, 0, 0.414, 0.022)
+  const cream = group(g, x, 0.69, 0, 'cream')
+  cream.visible = false
+  // The uneven ring of batter rises around the orbiting beater.
+  for (let i = 0; i < 9; i++) {
+    const a = (i * 2 * PI) / 9
+    const foam = orb(
+      cream,
+      i % 3 === 0 ? M.white : batter,
+      Math.cos(a) * 0.305,
+      0.07,
+      Math.sin(a) * 0.305,
+      0.13,
+    )
+    foam.scale.y = 1 + 0.41 * Math.sin(3 * a)
+    if (i % 2 === 0) orb(cream, M.white, Math.cos(a) * 0.335, 0.27, Math.sin(a) * 0.335, 0.04)
+  }
   cyl(g, M.gun, x, 1.12, 0, 0.245, 0.134)
   const whisk = group(g, x, 1.047, 0, 'whisk')
   cyl(whisk, M.chrome, 0, 0, 0, 0.173, 0.111)
@@ -214,6 +268,7 @@ function toggle(g) {
   box(g, M.gun, 0, 0.084, 0, 1, 0.168, 0.85, 0.063)
   box(g, yellow, 0, 0.18, 0, 0.984, 0.129, 0.842, 0.048)
   box(g, M.rubber, 0, 0.247, 0, 0.76, 0.044, 0.296)
+  pilot(g, 0.326, 0.117, 0.411, 0.059)
   for (let s of [-1, 1]) {
     for (let k of [-1, 1]) bolt(g, 0.392 * k, 0.24, s * 0.299, 0.043, 'y')
     box(g, M.brass, 0, 0.334, 0.174 * s, 0.267, 0.208, 0.079)

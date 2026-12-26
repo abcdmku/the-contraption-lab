@@ -1,8 +1,9 @@
 import R from '@dimforge/rapier3d-compat'
 import { size, rad, tilt, rampLength, rampMiddle, dynamic, spheres, part, sports } from './parts.js'
-import { power } from './circuits.js'
+import { power, prepareCircuits } from './circuits.js'
 import { drive } from './machines.js'
 import { Rig } from './rope.js'
+import { definitions } from './packs/registry.js'
 
 export const ready = R.init()
 export const dt = 1 / 120
@@ -26,6 +27,8 @@ export class Simulation {
     this.level = level
     this.sound = sound
     world.timestep = dt
+    // Minimize speculative contacts at flush rail joints in custom machines.
+    if (!level.win) world.integrationParameters.normalizedPredictionDistance = 0.0001
     world.numSolverIterations = 8
     this.events = new R.EventQueue(true)
     this.time = 0
@@ -33,6 +36,7 @@ export class Simulation {
     this.won = false
     this.lastHit = -1
     this.nodes = items.map((p) => this.add(p))
+    prepareCircuits(this.nodes, this.level)
     this.loose = this.nodes.filter((n) => dynamic.includes(n.type))
     this.buckets = this.nodes.filter((n) => ['basket', 'bucket'].includes(n.type))
     this.rig = new Rig(this.nodes, level.links)
@@ -42,10 +46,11 @@ export class Simulation {
       a = rad(angle),
       [width, h, d] = size(type),
       w = p.length || width,
+      spec = definitions[type],
       isLoose = dynamic.includes(type)
     const desc = isLoose
       ? R.RigidBodyDesc.dynamic()
-      : moving.includes(type)
+      : moving.includes(type) || spec?.kinematic
         ? R.RigidBodyDesc.kinematicPositionBased()
         : R.RigidBodyDesc.fixed()
     desc.setTranslation(x, y + h / 2, 0).setRotation(turn(a))
@@ -57,13 +62,16 @@ export class Simulation {
         .setAngularDamping(0.07)
       if (type === 'balloon') desc.setGravityScale(-0.42)
       if (type === 'blimp') desc.setGravityScale(0)
+      if (spec?.gravity != null) desc.setGravityScale(spec.gravity)
     }
     const body = this.world.createRigidBody(desc)
+    body.userData = { type }
     const add = (shape, dx = 0, dy = 0, rot = null) => {
       shape
         .setTranslation(dx, dy, 0)
-        .setFriction(type === 'belt' ? 0.16 : 0.58)
-        .setDensity(sports[type]?.[2] || densities[type] || 1)
+        .setFriction(spec?.friction ?? (type === 'belt' ? 0.16 : 0.58))
+        .setDensity(spec?.density ?? sports[type]?.[2] ?? densities[type] ?? 1)
+      if (spec?.sensor) shape.setSensor(true)
       if (rot) shape.setRotation(rot)
       if (isLoose)
         shape
@@ -71,9 +79,13 @@ export class Simulation {
           .setRestitution(sports[type]?.[3] ?? (type === 'bounce' ? 0.99 : type === 'ball' ? 0.24 : 0.08))
       if (['bounce', 'superball'].includes(type))
         shape.setRestitutionCombineRule(R.CoefficientCombineRule.Max)
+      if (spec?.restitution != null) shape.setRestitution(spec.restitution)
       this.world.createCollider(shape, body)
     }
-    if (spheres.includes(type)) add(R.ColliderDesc.ball(w / 2))
+    if (spec?.colliders) {
+      for (const [cw, ch, cx = 0, cy = 0, deg = 0] of spec.colliders)
+        add(box(cw, ch, d), cx, cy, turn(rad(deg)))
+    } else if (spheres.includes(type)) add(R.ColliderDesc.ball(w / 2))
     else if (type === 'bucket' || type === 'basket') {
       add(box(2.13, 0.14, 2), 0, 0.07 - h / 2)
       for (let side of [-1, 1]) add(box(0.134, h, 2), side * 1.087)
@@ -101,6 +113,7 @@ export class Simulation {
     return {
       ...p,
       body,
+      step: spec?.step,
       a,
       c: Math.cos(a),
       s: Math.sin(a),
@@ -134,12 +147,19 @@ export class Simulation {
       }
     }
   }
-  step() {
+  step(renderPose = false) {
+    if (renderPose)
+      for (const n of this.nodes) {
+        if (n.body.isFixed() || n.type === 'jack') continue
+        const q = n.body.rotation()
+        n.previous = { pos: n.body.translation(), rot: q }
+      }
     this.time += dt
     this.rig.step(dt)
     drive(this, dt)
-    power(this.nodes, this.time, this.sound)
+    power(this.nodes, this.time, this.sound, this.level)
     for (const n of this.nodes) {
+      if (!n.spent) n.step?.(n, this, dt)
       if (n.type === 'bomb' && n.spent && n.body.isEnabled()) this.explode(n)
       if (n.type === 'rocket' && n.active) {
         const t = this.time - n.activatedAt
@@ -149,12 +169,15 @@ export class Simulation {
     this.world.step(this.events)
     this.events.drainCollisionEvents((a, b, began) => {
       if (!began || this.time - this.lastHit < 0.049) return
-      const v = this.world.getCollider(a).parent().linvel(),
-        u = this.world.getCollider(b).parent().linvel()
+      const first = this.world.getCollider(a).parent(),
+        second = this.world.getCollider(b).parent(),
+        v = first.linvel(),
+        u = second.linvel()
       const impact = Math.hypot(v.x - u.x, v.y - u.y)
       if (impact > 0.74) {
         this.lastHit = this.time
-        this.sound('knock', Math.min(1, impact / 6))
+        const surface = first.isDynamic() ? second : first
+        this.sound('knock', Math.min(1, impact / 6), first.translation().x, surface.userData?.type)
       }
     })
     this.check()

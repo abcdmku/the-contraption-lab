@@ -4,16 +4,24 @@
 
 Build chain reactions from a side view. The pieces are 3D meshes, and the simulation constrains them to the same vertical plane so a ball always meets the rail you put in its path. Orbit for a closer look, or follow one part through a run.
 
-The first nine puzzles adapt the tutorial scenes in the supplied reference images. The workshop models, toolbar sprites, sound effects and code were built for this project. Several mechanisms are simplified, including automatic wiring and motor connections. The game is a standalone project with its own physics and puzzle collection.
+The lab has **100 puzzles in 15 chapters** and **106 parts in 14 bins**. First Steps and Blast Alley adapt scenes in the supplied reference images. The other chapters include original machines built around pinball, optics, clockwork animals, wind power, water wheels and factory equipment.
 
 ## Playing
 
 - Drag a part out of the blue tray or tap it and then tap a destination. Use the controls under a selected part to change its angle or length. The original starting pieces are fixed during editing.
 - Press **Run** or **Space** to release the machine. Stop returns the pieces to their starting positions. The light bulb offers a clue, placement guides and a working example.
-- Open the flag for the puzzle list. Select the hammer for free build. All 61 parts are available there, including a spare bucket, rollers, motors, projectiles, lenses and fuses.
-- In free build, select a part and choose the link tool. Select any intervening pulleys, then the second endpoint. Use Undo to remove the most recent link.
-- Power flows automatically between nearby devices. Strike a switch to activate an outlet within 2.6 units of its center. Put the appliance within the same distance of the outlet. A motor can drive a gear or pulley up to 4 units away.
-- Progress and designs save in the current browser. The disk menu also exports and imports a machine as a JSON file.
+- Open the flag to search puzzles by title or number. Select the hammer for free build, then select it again to open the parts bin. In portrait mode, choose Free build from the puzzle list and use the bulb to browse parts.
+- The gold placement guides help align a part with a hint. A red outline warns of overlap. Watching a solution leaves your own machine and score intact.
+- Progress and designs save in the current browser. The disk menu exports and imports a machine as a JSON file, including ropes, wires, drive belts and disconnected pairs. Older machine files still load.
+- Sound starts after your first interaction. The disk menu has separate music and effects levels. The speaker mutes both. The soundtrack is an original 96-second instrumental loop. Machine sounds follow the action across the stereo field.
+
+## Connecting parts
+
+Nearby compatible parts connect automatically. For example, strike a switch to activate an outlet within 2.6 units of its center. A motor can drive a gear or pulley up to 4 units away. The moving stripes show power and drive direction.
+
+To build a long-distance transmission, open free build and place a battery, an outlet, a motor and a gear more than four units apart. Select the battery and press **C**. Click the green marker on the outlet. Repeat from the outlet to the motor, then from the motor to the gear. Press **Run** to see current travel along the wires and the gear turn.
+
+The plug tool also removes a connection when you click a red marker. Scissors detach every connection on the selected part. A cut stays disconnected until you reconnect it or undo the cut. To tie a rope, select an endpoint, press **T**, select any intervening pulleys, then select the other endpoint. At least one end must be able to move. A seesaw ties to the nearer end bolt.
 
 | Control | Action |
 | --- | --- |
@@ -23,11 +31,14 @@ The first nine puzzles adapt the tutorial scenes in the supplied reference image
 | Delete | Return a part to the bin |
 | Ctrl or Cmd + Z / Shift + Z | Undo / redo |
 | H | Hint or free-build catalog |
+| C / T | Connect a wire or drive belt / tie a rope in free build |
+| D | Duplicate a free-build part without its links |
+| Alt while placing | Bypass automatic surface snapping |
 | Drag the background | Pan |
 | Right drag or two-finger drag | Orbit |
 | Scroll or pinch | Zoom |
 | F or movie camera | Follow a moving part |
-| 0 or eye | Restore the whole machine |
+| 0 or target | Restore the whole machine |
 | Esc | Cancel selection, stop, or open the menu |
 
 ## Local development
@@ -44,7 +55,7 @@ npm run preview
 
 Vite builds a static site in `dist`. Each push to `main` runs the tests and publishes the build through GitHub Pages. Dependencies, fonts and artwork are bundled locally.
 
-Three.js renders the models. Rapier advances the world at 120 fixed steps per simulated second. A level defines its starting pieces, inventory, objective and a tested solution. The tests simulate every puzzle both empty and solved, repeat in reverse placement order, and check the motion constraint.
+Three.js renders the models. Rapier advances the world at 120 fixed steps per simulated second. A level defines its starting pieces, inventory, objective and a tested solution. The tests simulate every puzzle both empty and solved, repeat in reverse placement order, and check the motion constraint. They also exercise mesh animations, power transfer, rope tension, snapping and saved builds.
 
 ## Credits
 

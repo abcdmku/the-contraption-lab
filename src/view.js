@@ -1,7 +1,11 @@
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { connections } from './circuits.js'
-import { setJackHeight } from './mechanical.js'
+import { Lines } from './lines.js'
+import { workshopMotion, fitBelt } from './workshopMotion.js'
+import { electricMotion } from './electricMotion.js'
+import { toyMotion } from './toyMotion.js'
+import { art } from './packs/art.js'
 import { mat as M } from './materials.js'
 import { model, fulcrum } from './models.js'
 import { size, offset, rad } from './parts.js'
@@ -110,9 +114,8 @@ key.target.position.y = 8
 const back = plate(scene, new T.ShadowMaterial({ opacity: 0.22, color: 0x13265e }), 0, 8, -1.03, 150, 120)
 back.castShadow = false
 const camera = new T.OrthographicCamera(-12, 12, 8, -8, 0.1, 130)
-const pieces = group(scene),
-  wires = group(scene),
-  ropes = group(scene)
+const pieces = group(scene)
+const lines = new Lines(scene)
 const ray = new T.Raycaster()
 const yellow = new T.LineBasicMaterial({
   color: 0xffee15,
@@ -144,21 +147,6 @@ let objects = [],
   zoom,
   focus,
   dirty = true
-const cordGeo = new T.CylinderGeometry(1, 1, 1, 8)
-function cord(parent, a, b, r = 0.038, m = M.rubber) {
-  const pos = V().copy(a),
-    dir = V().subVectors(b, a)
-  const line = new T.Mesh(cordGeo, m)
-  line.position.copy(pos.lerp(b, 0.5))
-  line.scale.set(r, dir.length(), r)
-  line.quaternion.setFromUnitVectors(V(0, 1, 0), dir.normalize())
-  parent.add(line)
-}
-function cords(lines) {
-  ropes.clear()
-  for (const points of lines)
-    for (let i = 1; i < points.length; i++) cord(ropes, points[i - 1], points[i], 0.036, M.brass)
-}
 function makePiece(p, i) {
   const m = group(pieces)
   const obj = model(p.type)
@@ -175,9 +163,12 @@ function makePiece(p, i) {
   })
   return { m, stand, anim, obj }
 }
-let links = []
-export function setPieces(items, paths = []) {
-  links = paths
+let links = [],
+  plan = {}
+export function setPieces(items, setup = {}) {
+  plan = setup
+  links = plan.links ?? []
+  particles.clear()
   pieces.clear()
   objects = items.map(makePiece)
   arrange(items)
@@ -189,36 +180,24 @@ export function arrange(items) {
     m.position.copy(worldPos(p))
     m.rotation.z = rad(p.angle)
     m.scale.x = (p.length || size(p.type)[0]) / size(p.type)[0]
+    if (p.type === 'belt') fitBelt(objects[i].anim, p.length)
     if (stand) stand.position.set(p.x, m.position.y - 1.05, 0)
   })
-  wires.clear()
-  for (const { from, to, kind } of connections(items)) {
-    if (kind !== 'wire' && kind !== 'belt') continue
-    const a = worldPos(items[from]),
-      b = worldPos(items[to])
-    if (kind === 'belt') {
-      if (items[from].type === 'gear' && items[to].type === 'gear') continue
-      const v = V(a.y - b.y, b.x - a.x, 0)
-        .normalize()
-        .multiplyScalar(0.22)
-      a.z = b.z = 0.28
-      cord(wires, a.add(v), b.add(v), 0.026)
-      cord(wires, a.addScaledVector(v, -2), b.addScaledVector(v, -2), 0.026)
-    } else {
-      a.z = b.z = -0.14
-      const m = a.clone().lerp(b, 0.5)
-      m.y -= 0.24
-      cord(wires, a, m)
-      cord(wires, m, b)
-    }
-  }
-  cords(links.map((path) => path.map((i) => worldPos(items[i]).setZ(0.65))))
+  lines.arrange(items, connections(items, plan), links)
   dirty = renderer.shadowMap.needsUpdate = true
 }
+export function previewLead(items, indices, tail, joining = false) {
+  const points = indices.map((i) => worldPos(items[i]).setZ(1))
+  if (tail) points.push(tail)
+  lines.preview(points, joining ? indices[0] : null)
+  dirty = true
+}
+const failures = new Set(),
+  oldRotation = new T.Quaternion()
 const burst = new T.MeshBasicMaterial({ color: 0xffe55c, toneMapped: false })
 const particles = group(scene)
 const sparkGeo = new T.OctahedronGeometry(0.13)
-export function animate(sim, follow = -1) {
+export function animate(sim, follow = -1, alpha = 1, frameTime = 1 / 60) {
   particles.clear()
   for (let i = 0; i < sim.nodes.length; i++) {
     const n = sim.nodes[i]
@@ -227,8 +206,11 @@ export function animate(sim, follow = -1) {
       t = sim.time,
       elapsed = t - n.pulse
     if (n.type !== 'jack') m.position.copy(n.body.translation())
-    else setJackHeight(obj, n.extension || 0)
     m.quaternion.copy(n.body.rotation())
+    if (n.previous) {
+      if (m.position.distanceToSquared(n.previous.pos) < 1) m.position.lerp(n.previous.pos, 1 - alpha)
+      m.quaternion.slerp(oldRotation.copy(n.previous.rot), 1 - alpha)
+    }
     m.visible = !n.spent
     if (n.spent && elapsed < 0.55) {
       for (let i = 0; i < 24; i++) {
@@ -241,21 +223,32 @@ export function animate(sim, follow = -1) {
         particles.add(o)
       }
     }
-    if (a.blades) a.blades.rotation.z = t * 21
-    if (a.prop) a.prop.rotation.x = t * 32
-    if (a.springtop) a.springtop.position.y = -0.18 * Math.max(0, 1 - elapsed * 7)
-    if (a.mat) a.mat.position.y = -0.08 * Math.max(0, 1 - elapsed * 8)
-    if (a.wheel && (n.active || links.some((path) => path.includes(i)))) a.wheel.rotation.z = t * 4
-    if (a.lit) a.lit.visible = n.active
-    if (a.whisk && n.active) a.whisk.rotation.y = t * 19
-    if (a.lever && n.active) a.lever.rotation.z = -Math.PI / 2
-    if (a.pulley && n.active) a.pulley.rotation.z = t * 9
-    if (n.type === 'button' && n.active) m.scale.y = 0.33
+    try {
+      if (art[n.type]) art[n.type].animate(n, a, t)
+      else {
+        workshopMotion(n, a, t, obj)
+        toyMotion(n, a, t, obj)
+        electricMotion(
+          n,
+          a,
+          t,
+          obj,
+          links.some((path) => path.includes(i)),
+          sim,
+        )
+      }
+    } catch (error) {
+      if (!failures.has(n.type)) console.error('Animation error for ' + n.type, error)
+      failures.add(n.type)
+    }
   }
-  if (sim.rig.ropes.length) cords(sim.rig.lines())
+  lines.animate(sim)
   if (objects[follow]) {
     const pos = objects[follow].m.position
-    focus.lerp(V(T.MathUtils.clamp(pos.x, -12, 12), T.MathUtils.clamp(pos.y, 0, 16), 0), 0.46)
+    focus.lerp(
+      V(T.MathUtils.clamp(pos.x, -12, 12), T.MathUtils.clamp(pos.y, 0, 16), 0),
+      1 - Math.exp(-34 * frameTime),
+    )
     updateCamera()
   }
   dirty = renderer.shadowMap.needsUpdate = true
@@ -319,8 +312,15 @@ export function pan(dx, dy) {
   focus.clamp(V(-12, 0, 0), V(12, 16, 0))
   updateCamera()
 }
-export function magnify(k) {
-  zoom = T.MathUtils.clamp(zoom * k, 0.82, 5)
+export function magnify(k, x, y) {
+  const next = T.MathUtils.clamp(zoom * k, 0.82, 5)
+  if (next === zoom) return
+  if (Number.isFinite(x) && Number.isFinite(y)) {
+    // The board offset from the centre scales inversely with orthographic zoom.
+    const anchor = toBoard(x, y)
+    if (anchor) focus.lerp(anchor, 1 - zoom / next).clamp(V(-12, 0, 0), V(12, 16, 0))
+  }
+  zoom = next
   updateCamera()
 }
 export function follow(p) {
@@ -336,16 +336,54 @@ export function toBoard(x, y) {
   cast(x, y)
   return ray.ray.intersectPlane(new T.Plane(V(0, 0, 1), 0), V())
 }
-export function pick(x, y) {
+export function pick(x, y, tolerancePixels = 0) {
   cast(x, y)
+  if (dirty) pieces.updateMatrixWorld()
   for (const hit of ray.intersectObjects(objects.map((o) => o.m))) {
     let obj = hit.object
     while (obj.visible && obj.parent !== pieces) obj = obj.parent
-    if (obj.visible) return obj.userData.index
+    if (obj.visible && !hit.object.userData.effect) return obj.userData.index
   }
-  return -1
+  if (!(tolerancePixels > 0)) return -1
+  // On a miss, measure the gap to each visible silhouette in screen space.
+  // An orthographic ray gives the same pixel scale at every depth.
+  let best = ((tolerancePixels * (camera.top - camera.bottom)) / canvas.clientHeight) ** 2
+  let nearest = -1
+  const bounds = new T.Sphere()
+  const a = V(),
+    b = V(),
+    c = V()
+  for (const { m } of objects) {
+    m.traverseVisible((mesh) => {
+      if (!mesh.isMesh || mesh.userData.effect) return
+      const { geometry, matrixWorld } = mesh
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+      bounds.copy(geometry.boundingSphere).applyMatrix4(matrixWorld)
+      bounds.radius += Math.sqrt(best)
+      if (!ray.ray.intersectsSphere(bounds)) return
+      const pos = geometry.attributes.position,
+        index = geometry.index
+      const count = index?.count ?? pos.count
+      for (let i = 0; i < count; i += 3) {
+        a.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(matrixWorld)
+        b.fromBufferAttribute(pos, index ? index.getX(i + 1) : i + 1).applyMatrix4(matrixWorld)
+        c.fromBufferAttribute(pos, index ? index.getX(i + 2) : i + 2).applyMatrix4(matrixWorld)
+        const gap = Math.min(
+          ray.ray.distanceSqToSegment(a, b),
+          ray.ray.distanceSqToSegment(b, c),
+          ray.ray.distanceSqToSegment(c, a),
+        )
+        if (gap <= best) {
+          best = Math.max(0, gap)
+          nearest = m.userData.index
+        }
+      }
+    })
+  }
+  return nearest
 }
-export function mark(p, dragging = false) {
+export function mark(p, dragging = false, blocked = false) {
+  yellow.color.setHex(blocked ? 0xff2212 : 0xffee15)
   cursor.visible = !!p
   grid.visible = !!p && dragging
   if (p) {

@@ -1,4 +1,5 @@
 import { sports } from './parts.js'
+import { art } from './packs/art.js'
 import { sport } from './sports.js'
 import { mechanical } from './mechanical.js'
 import { scenery } from './scenery.js'
@@ -127,16 +128,17 @@ function bucket(g) {
 function spring(g) {
   box(g, M.gun, 0, 0.074, 0, 2.03, 0.148, 1.8, 0.052)
   box(g, M.steel, 0, 0.15, 0, 1.93, 0.085, 1.72)
+  const coils = group(g, 0, 0.203, 0, 'springCoils')
   for (let x of [-0.71, 0.71])
     for (let z of [-0.58, 0.58]) {
       cyl(g, M.gun, x, 0.225, z, 0.148, 0.106)
-      cyl(g, M.chrome, x, 0.405, z, 0.088, 0.4)
+      cyl(coils, M.chrome, x, 0.202, z, 0.088, 0.4)
       const pts = []
       for (let i = 0; i <= 60; i++) {
         let a = i * 0.375
-        pts.push([x + Math.sin(a) * 0.184, 0.203 + i * 0.006, z + Math.cos(a) * 0.184])
+        pts.push([x + Math.sin(a) * 0.184, i * 0.006, z + Math.cos(a) * 0.184])
       }
-      cable(g, M.red, pts, 0.053, 64)
+      cable(coils, M.red, pts, 0.053, 64)
     }
   const top = group(g, 0, 0, 0, 'springtop')
   box(top, M.iron, 0, 0.606, 0, 2.12, 0.155, 1.84, 0.045)
@@ -160,6 +162,8 @@ function fan(g) {
   for (let i = -1; i <= 1; i++)
     box(f, i === -1 ? M.red : M.white, i * 0.19, 0.37, 0.314, 0.146, 0.08, 0.117)
   const motor = group(f, 0, 1.47, 0)
+  // Cant the cage toward the player so the vanes are visible in side view.
+  motor.rotation.y = -0.43
   cyl(motor, M.jade, 0, 0, -0.234, 0.46, 0.574, 'z', 48, 0.33)
   cyl(motor, M.aqua, 0, 0, -0.09, 0.91, 0.3, 'z', 48, 0.78, true)
   cyl(motor, M.iron, 0, 0, -0.14, 0.84, 0.06, 'z', 48)
@@ -169,7 +173,7 @@ function fan(g) {
   for (let i = 0; i < 5; i++) {
     const a = group(blades)
     a.rotation.z = i * PI * 0.4
-    const b = orb(a, M.aqua, 0.12, 0.484, 0, 0.38)
+    const b = orb(a, i === 0 ? M.yellow : M.aqua, 0.12, 0.484, 0, 0.38)
     b.scale.set(0.577, 1, 0.149)
     b.rotation.z = -0.49
     b.rotation.y = 0.37
@@ -195,6 +199,30 @@ function fan(g) {
   )
   box(f, M.gun, 1.63, 0.093, -0.58, 0.226, 0.18, 0.32)
   for (let x of [1.57, 1.69]) box(f, M.brass, x, 0.084, -0.81, 0.041, 0.072, 0.15)
+  const breeze = new T.MeshBasicMaterial({
+    color: 0xf2ffff,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+    toneMapped: false,
+  })
+  for (let i = 0; i < 6; i++) {
+    const gust = group(g, 0, 1.47, -0.77, 'gust' + i)
+    const wind = cable(
+      gust,
+      breeze,
+      [
+        [-0.56, 0, 0],
+        [-0.09, 0.025, 0],
+        [0.32, -0.03, 0],
+        [0.56, 0, 0],
+      ],
+      0.027,
+      10,
+    )
+    wind.castShadow = false
+    gust.visible = false
+  }
 }
 function crate(g) {
   const mark = textMaterial('↑↑', '#633815')
@@ -215,22 +243,83 @@ function crate(g) {
   for (let i = -2; i <= 2; i++) box(g, i % 2 ? M.pine : M.honey, 0, 1.454, i * 0.266, 1.33, 0.076, 0.258)
 }
 function belt(g) {
-  box(g, M.iron, 0, 0.2, 0, 3.37, 0.36, 1.57, 0.125)
-  box(g, M.rubber, 0, 0.305, 0, 3.3, 0.315, 1.604, 0.14)
-  for (let s of [-1, 1]) {
-    box(g, M.yellow, 0, 0.216, 0.81 * s, 3.4, 0.31, 0.08, 0.055)
-    for (let i = -3; i < 4; i++) {
-      cyl(g, M.iron, i * 0.485, 0.235, s * 0.864, 0.127, 0.072, 'z')
-      bolt(g, i * 0.485, 0.23, s * 0.903, 0.057)
+  box(g, M.rubber, 0, 0.24, 0, 3.37, 0.436, 1.56, 0.17)
+  for (const side of [-1, 1]) {
+    box(g, M.gun, 0, 0.24, side * 0.78, 3.35, 0.39, 0.065, 0.03)
+    for (const sign of [-1, 1]) {
+      box(g, M.yellow, 0, 0.24 + sign * 0.172, side * 0.816, 3.1, 0.055, 0.054)
     }
   }
-  for (let i = -9; i <= 9; i++) box(g, M.iron, i * 0.17, 0.469, 0, 0.031, 0.026, 1.532, 0.008)
-  for (let i = -1; i <= 1; i++) arrow(g, i * 0.86, 0.487, 0, 1.19, M.yellow)
+  for (const sign of [-1, 1]) {
+    const axle = group(g, sign * 1.48, 0.24, 0, 'axle' + sign)
+    const roller = group(axle, 0, 0, 0, 'roller' + sign)
+    cyl(roller, M.iron, 0, 0, 0, 0.176, 1.73, 'z')
+    for (const side of [-1, 1]) {
+      ring(roller, M.brass, 0, 0, side * 0.86, 0.16, 0.034, 'z')
+      box(roller, M.steel, 0, 0, side * 0.87, 0.057, 0.27, 0.023)
+      cyl(roller, M.gun, 0, 0, side * 0.89, 0.061, 0.032, 'z', 6)
+    }
+  }
+  // Combine repeating slats into four sections to keep the draw count low.
+  for (let i = 0; i < 4; i++) {
+    const tread = group(g, (i - 1.5) * 0.75, 0, 0, 'tread' + i)
+    for (let j = -1; j <= 1; j++) {
+      box(tread, M.iron, j * 0.25, 0.464, 0, 0.042, 0.026, 1.51, 0.007)
+    }
+    arrow(tread, 0, 0.482, 0, 1.18, M.yellow)
+    for (const side of [-1, 1]) {
+      for (const sign of [-1, 1]) {
+        box(tread, M.yellow, 0, 0.24 + sign * 0.052, side * 0.821, 0.225, 0.059, 0.018, 0.006).rotation.z =
+          -sign * 0.54
+      }
+    }
+  }
 }
+function pad(g, type, w, h) {
+  const bumper = type === 'bumper'
+  const cap = group(g, 0, 0, 0, 'padCap')
+  cyl(g, M.iron, 0, 0.04, 0, w / 2, 0.08)
+  cyl(cap, M.red, 0, h * 0.55, 0, w * 0.439, h * 0.9)
+  if (bumper) {
+    for (let i = 0; i < 4; i++) ring(cap, M.rubber, 0, 0.23 + i * 0.142, 0, 0.63, 0.07)
+    cyl(cap, M.yellow, 0, 0.85, 0, 0.693, 0.169)
+    ring(cap, M.white, 0, 1, 0, 0.45, 0.039)
+    const flash = group(g, 0, 0.5, 0, 'bumperFlash')
+    const glow = new T.MeshBasicMaterial({ color: 0xfff176, toneMapped: false })
+    for (let i = 0; i < 10; i++) {
+      const ray = group(flash)
+      ray.rotation.z = (PI * i) / 5
+      box(ray, glow, 0, 0.93, 0, 0.075, 0.28, 0.04).castShadow = false
+    }
+    flash.visible = false
+  } else {
+    const on = group(g, 0, 0, 0, 'pressedLight')
+    cyl(on, M.lime, 0, 0.087, 0, 0.716, 0.043)
+    on.visible = false
+  }
+}
+
+function gate(g, w, d) {
+  for (const y of [0.25, 1.23, 2.17]) box(g, M.stripe, 0, y, 0, w, 0.46, d)
+  const green = group(g, 0, 0, 0, 'gateOpen')
+  const red = group(g, 0, 0, 0, 'gateShut')
+  for (const side of [-1, 1]) {
+    box(g, M.iron, 0, 1.275, 1.35 * side, 0.32, 2.55, 0.24)
+    plate(g, M.stripe, 0, 1.275, side * 1.475, 1.79, 0.254).rotation.set(0, side < 0 ? PI : 0, half)
+    for (const y of [0.2, 2.35]) {
+      cyl(g, M.gun, 0, y, 1.49 * side, 0.137, 0.074, 'z')
+      cyl(green, M.lime, 0, y, 1.535 * side, 0.107, 0.03, 'z')
+      cyl(red, M.cherry, 0, y, 1.535 * side, 0.107, 0.03, 'z')
+    }
+  }
+  green.visible = false
+}
+
 function make(type) {
   const g = group(),
     [w, h, d] = size(type)
-  if (type in sports) sport(g, type)
+  if (art[type]) art[type].build(g, type)
+  else if (type in sports) sport(g, type)
   else if (['bricks', 'stone', 'girder', 'pipe', 'logs', 'basket', 'hay'].includes(type)) scenery(g, type)
   else if (['gear', 'pulley', 'weight', 'jack', 'trampoline'].includes(type)) mechanical(g, type)
   else if (['motor', 'outlet', 'switch', 'lamp', 'mixer'].includes(type)) electric(g, type)
@@ -267,13 +356,13 @@ function make(type) {
         orb(g, M.lime, 0, 0, 0, 0.62).scale.y = 1.09
         cyl(g, M.lime, 0, -0.696, 0, 0.03, 0.13, 'y', 16, 0.12)
         cable(
-          g,
+          group(g, 0, -0.76, 0, 'balloonTail'),
           M.white,
           [
-            [0, -0.76, 0],
-            [0.16, -1.15, 0],
-            [0.024, -1.5, 0],
-            [0.095, -1.8, 0],
+            [0, 0, 0],
+            [0.16, -0.39, 0],
+            [0.024, -0.74, 0],
+            [0.095, -1.04, 0],
           ],
           0.011,
         )
@@ -326,20 +415,14 @@ function make(type) {
         break
       case 'bumper':
       case 'button':
-        cyl(g, M.iron, 0, 0.06, 0, w / 2, 0.12)
-        cyl(g, M.red, 0, h * 0.55, 0, w * 0.439, h * 0.9)
-        if (type === 'bumper') {
-          for (let i = 0; i < 4; i++) ring(g, M.rubber, 0, 0.23 + i * 0.142, 0, 0.63, 0.07)
-          cyl(g, M.yellow, 0, 0.85, 0, 0.693, 0.169)
-          ring(g, M.white, 0, 1, 0, 0.45, 0.039)
-        }
+        pad(g, type, w, h)
         break
       case 'drum':
         cyl(g, M.blue, 0, 0, 0, 0.58, h)
         for (let i = -1; i <= 1; i++) ring(g, M.steel, 0, i * 0.776, 0, 0.57, 0.045)
         cyl(g, M.chrome, 0.28, 0.825, 0, 0.108, 0.035)
         break
-      case 'dynamite':
+      case 'dynamite': {
         for (let i = -1; i <= 1; i++)
           for (let j = -1; j <= 1; j++) cyl(g, M.red, i * 0.29, 0.55, j * 0.29, 0.15, 1.1)
         for (let y of [0.23, 0.832]) box(g, M.iron, 0, y, 0, 0.916, 0.14, 0.909)
@@ -354,17 +437,23 @@ function make(type) {
           ],
           0.034,
         )
-        orb(g, M.yellow, 0.463, 1.27, 0, 0.082)
+        const ember = group(g, 0.463, 1.27, 0, 'ember')
+        const glow = new T.MeshBasicMaterial({ color: 0xfff47c, toneMapped: false })
+        orb(ember, glow, 0, 0, 0, 0.081).castShadow = false
+        for (let i = 0; i < 3; i++) {
+          box(ember, glow, 0, 0, 0, 0.38, 0.034, 0.028).rotation.z = (PI * i) / 3
+        }
+        break
+      }
+      case 'gate':
+        gate(g, w, d)
         break
       case 'rotor':
-      case 'gate':
-        if (type === 'gate') {
-          for (let y of [0.25, 1.23, 2.17]) box(g, M.stripe, 0, y, 0, w, 0.46, d)
-          for (let z of [-1.35, 1.35]) box(g, M.iron, 0, 1.275, z, 0.32, 2.55, 0.24)
-        } else {
-          cyl(g, M.iron, 0, 0.56, 0, 0.24, 1.12)
-          box(g, M.stripe, 0, 0.74, 0, w, 0.6, d)
-          cyl(g, M.red, 0, 1.1, 0, 0.23, 0.07)
+        box(g, M.stripe, 0, h / 2, 0, w, 0.6, d)
+        cyl(g, M.iron, 0, h / 2, 0, 0.24, 0.43, 'z')
+        for (const side of [-1, 1]) {
+          cyl(g, M.red, 0, h / 2, side * 0.227, 0.207, 0.06, 'z')
+          cyl(g, M.steel, 0, h / 2, side * 0.27, 0.094, 0.04, 'z', 6)
         }
         break
     }
@@ -375,10 +464,13 @@ export function model(type) {
   if (!models.has(type)) models.set(type, make(type))
   return models.get(type).clone()
 }
+let stand
 export function fulcrum() {
+  if (stand) return stand.clone()
   const g = group()
   box(g, M.gun, 0, 0.07, 0, 1.34, 0.14, 1.62)
   for (const z of [-0.73, 0.73])
     for (const x of [-0.52, 0.52]) beam(g, M.yellow, [x, 0.14, z], [0, 1.05, z], 0.207, 0.137)
-  return batch(g)
+  stand = batch(g)
+  return stand.clone()
 }

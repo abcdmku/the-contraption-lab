@@ -57,8 +57,9 @@ function gear(g) {
     cyl(wheel, M.gun, 0, 0, 0.125 * side, 0.144, 0.018, 'z')
     cyl(wheel, M.brass, 0, 0, 0.137 * side, 0.111, 0.028, 'z', 6)
     // The recessed stud is a visual index for rotation at low speeds.
-    cyl(wheel, M.gun, 0, 0.373, 0.094 * side, 0.069, 0.012, 'z')
-    cyl(wheel, M.brass, 0, 0.373, 0.103 * side, 0.047, 0.019, 'z', 6)
+    cyl(wheel, M.gun, 0, 0.373, 0.094 * side, 0.098, 0.012, 'z')
+    cyl(wheel, M.red, 0, 0.373, 0.103 * side, 0.079, 0.019, 'z', 6)
+    cyl(wheel, M.brass, 0, 0.373, 0.114 * side, 0.034, 0.015, 'z', 6)
   }
   cyl(g, M.iron, 0, 0.76, 0, 0.066, 0.34, 'z')
 }
@@ -78,6 +79,8 @@ function pulley(g) {
     cyl(flange, M.brass, 0, 0, side * 0.027, 0.142, 0.035, 'z')
     cyl(flange, M.gun, 0, 0, side * 0.045, 0.099, 0.018, 'z', 24)
     cyl(flange, M.copper, 0.12, 0.08, side * 0.034, 0.019, 0.023, 'z', 10)
+    box(flange, M.blue, -0.249, 0, 0.038 * side, 0.235, 0.117, 0.019, 0.008)
+    cyl(flange, M.white, -0.282, 0, 0.05 * side, 0.034, 0.011, 'z', 10)
   }
   cyl(g, M.brass, 0, 0.45, 0, 0.074, 0.34, 'z', 6)
 }
@@ -108,13 +111,16 @@ function jack(g) {
   // The front-mounted pump is fixed to the base when the deck rises.
   cyl(g, M.iron, 0, 0.25, 0, 0.116, 1.28, 'x')
   cyl(g, M.red, 0, 0.252, 0.427, 0.132, 0.337, 'z')
-  bolt(g, 0, 0.252, 0.596, 0.088, 'z', M.brass)
+  const pump = group(g, 0, 0.252, 0.596, 'pump')
+  bolt(pump, 0, 0, 0, 0.088, 'z', M.brass)
+  box(pump, M.yellow, 0.08, 0, 0.032, 0.16, 0.036, 0.024, 0.008)
   for (const x of [-0.254, 0.254]) cyl(g, M.brass, x, 0.25, 0, 0.13, 0.075, 'x', 8)
 }
 
 export function setJackHeight(model, extension) {
   model.getObjectByName('lift').position.y = extension
   model.getObjectByName('ram').scale.y = 1 + extension / 0.3
+  model.getObjectByName('pump').rotation.z = -extension * 6.3
 }
 
 function weight(g) {
@@ -172,12 +178,14 @@ function weight(g) {
 
 function trampoline(g) {
   // The spring hooks span the gap between the blue mat and padded rim.
-  const mat = group(g, 0, 0, 0, 'mat')
+  const deck = group(g, 0, 0, 0, 'trampolineDeck')
+  const supports = group(g, 0, 0, 0, 'trampolinePosts')
+  const mat = group(deck, 0, 0, 0, 'mat')
   cyl(mat, M.blue, 0, 0.476, 0, 0.833, 0.054, 'y', 64)
   ring(mat, M.white, 0, 0.501, 0, 0.723, 0.012)
   ring(mat, M.paper, 0, 0.501, 0, 0.121, 0.011)
   ring(mat, M.white, 0, 0.477, 0, 0.834, 0.02)
-  ring(g, M.steel, 0, 0.371, 0, 1.112, 0.044)
+  ring(deck, M.steel, 0, 0.371, 0, 1.112, 0.044)
   const profile = [
     [1.025, 0.36],
     [1.025, 0.486],
@@ -191,7 +199,7 @@ function trampoline(g) {
   ]
   const points = profile.reverse().map((p) => new T.Vector2(...p))
   for (let i = 0; i < 16; i++) {
-    const segment = group(g)
+    const segment = group(deck)
     segment.rotation.y = (i * PI) / 8
     mesh(segment, new T.LatheGeometry(points, 6, 0, PI / 8), i % 2 ? M.white : M.blue, 0, 0, 0)
     const coil = [
@@ -205,8 +213,12 @@ function trampoline(g) {
     coil.push([0, 0.455, 1.046])
     cable(segment, M.chrome, coil, 0.009, 36)
     if (i % 2 === 0) {
-      cyl(segment, M.chrome, 0, 0.213, 1.115, 0.052, 0.366)
-      cyl(segment, M.rubber, 0, 0.046, 1.115, 0.074, 0.092)
+      const leg = group(supports)
+      leg.rotation.y = segment.rotation.y
+      cyl(leg, M.chrome, 0, 0.191, 1.115, 0.052, 0.382)
+      const feet = group(g)
+      feet.rotation.y = segment.rotation.y
+      cyl(feet, M.rubber, 0, 0.046, 1.115, 0.074, 0.092)
       cyl(segment, M.steel, 0, 0.302, 1.115, 0.064, 0.052)
     }
   }

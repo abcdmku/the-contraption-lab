@@ -2,6 +2,22 @@ import * as T from 'three'
 import { mat as M, standard } from './materials.js'
 import { PI, half, group, mesh, box, rod, cyl, orb, ring, bolt } from './shapes.js'
 
+const stroke = new T.MeshBasicMaterial({ color: 0xfff9e0, toneMapped: false })
+const flash = new T.MeshBasicMaterial({ color: 0xffad0c, toneMapped: false })
+const smoke = new T.MeshBasicMaterial({
+  color: 0xeff0ed,
+  transparent: true,
+  opacity: 0.57,
+  depthWrite: false,
+})
+
+function soundArc(g, radius, angle) {
+  const arc = mesh(g, new T.TorusGeometry(radius, 0.035, 6, 18, angle), stroke, 0, 0, 0)
+  arc.rotation.z = -angle / 2
+  arc.castShadow = false
+  return arc
+}
+
 // Profiles are measured along the shaft, then out from its centerline.
 function turned(g, material, profile) {
   const path = profile.map(([x, r]) => new T.Vector2(r, x))
@@ -12,10 +28,12 @@ function horn(g) {
   const body = group(g, 0, 0.4, 0)
   body.rotation.z = -half
   body.scale.z = 0.875
-  orb(body, M.rubber, 0, -0.45, 0, 0.306).scale.y = 1.144
+  const bulb = group(g, -0.122, 0.4, 0, 'bulb')
+  bulb.rotation.z = -half
+  orb(bulb, M.rubber, 0, -0.328, 0, 0.306).scale.y = 1.144
   for (let i = -2; i <= 2; i++) {
     const distance = i * 0.067
-    ring(body, M.gun, 0, -0.45 + distance, 0, 0.303 * Math.sqrt(1 - (distance / 0.35) ** 2), 0.011)
+    ring(bulb, M.gun, 0, -0.328 + distance, 0, 0.303 * Math.sqrt(1 - (distance / 0.35) ** 2), 0.011)
   }
   cyl(body, M.rubber, 0, -0.118, 0, 0.127, 0.207)
   cyl(body, M.brass, 0, -0.078, 0, 0.153, 0.132, 'y', 12)
@@ -43,6 +61,9 @@ function horn(g) {
   ring(body, M.brass, 0, 0.77, 0, 0.37, 0.03)
   cyl(body, M.rubber, 0, 0.248, 0, 0.082, 0.024)
   cyl(body, M.copper, 0, 0.112, 0, 0.133, 0.036)
+  const wave = group(g, 0.8, 0.4, 0, 'soundWave')
+  wave.visible = false
+  for (const r of [0.34, 0.55, 0.76]) soundArc(wave, r, 1.33)
 }
 
 function blimp(g) {
@@ -82,6 +103,12 @@ function blimp(g) {
     box(prop, M.red, 0, 0.34 * s, 0, 0.042, 0.045, 0.078)
   }
   orb(prop, M.red, -0.035, 0, 0, 0.076)
+  const wake = group(g, -1.22, 0.075, 0, 'slipstream')
+  wake.visible = false
+  for (let i = -1; i <= 1; i++) {
+    const length = i === 0 ? 0.64 : 0.36
+    rod(wake, stroke, [0, i * 0.14, 0], [-length, i * 0.19, 0], 0.02).castShadow = false
+  }
   // Portholes on each side of the underslung pilot cabin.
   for (let side of [-1, 1]) {
     for (let x of [-0.199, 0.502]) rod(g, M.iron, [x, -0.271, 0.285 * side], [x, -0.495, 0.1 * side], 0.016)
@@ -99,7 +126,8 @@ function bell(g) {
   cyl(g, M.red, 0, 0.112, 0, 0.493, 0.145, 'y', 48, 0.575)
   ring(g, M.cherry, 0, 0.171, 0, 0.491, 0.036)
   cyl(g, M.gun, 0, 0.211, 0, 0.33, 0.124)
-  turned(g, M.brass, [
+  const dome = group(group(g, 0, 0.27, 0, 'dome'), 0, -0.27, 0)
+  turned(dome, M.brass, [
     [0.25, 0.51],
     [0.274, 0.51],
     [0.298, 0.475],
@@ -112,16 +140,24 @@ function bell(g) {
     [0.69, 0.117],
     [0.694, 0],
   ])
-  ring(g, M.brass, 0, 0.27, 0, 0.501, 0.032)
-  ring(g, M.copper, 0, 0.327, 0, 0.475, 0.013)
-  cyl(g, M.iron, 0, 0.694, 0, 0.123, 0.05)
-  cyl(g, M.chrome, 0, 0.765, 0, 0.062, 0.128)
-  cyl(g, M.chrome, 0, 0.835, 0, 0.167, 0.05)
-  orb(g, M.chrome, 0, 0.855, 0, 0.16).scale.y = 0.155
+  ring(dome, M.brass, 0, 0.27, 0, 0.501, 0.032)
+  ring(dome, M.copper, 0, 0.327, 0, 0.475, 0.013)
+  cyl(dome, M.iron, 0, 0.694, 0, 0.123, 0.05)
+  const clapper = group(g, 0, 0, 0, 'clapper')
+  cyl(clapper, M.chrome, 0, 0.765, 0, 0.062, 0.128)
+  cyl(clapper, M.chrome, 0, 0.835, 0, 0.167, 0.05)
+  orb(clapper, M.chrome, 0, 0.855, 0, 0.16).scale.y = 0.155
+  const lines = group(g, 0, 0.46, 0, 'ringing')
+  lines.visible = false
+  for (const side of [0, PI]) {
+    const flank = group(lines)
+    flank.rotation.z = side
+    for (const r of [0.63, 0.81]) soundArc(flank, r, 0.92)
+  }
 }
 
 function cannon(g) {
-  const barrel = group(g, 0, 0.99, 0)
+  const barrel = group(g, 0, 0.99, 0, 'cannonBarrel')
   barrel.rotation.z = -half
   barrel.scale.x = 0.965
   turned(barrel, M.rubber, [
@@ -150,6 +186,21 @@ function cannon(g) {
   }
   cyl(barrel, M.brass, 0, 0.896, 0, 0.267, 0.105, 'y', 48, 0.267, true)
   ring(barrel, M.iron, 0, 0.983, 0, 0.179, 0.016)
+  const bang = group(g, 0.99, 0.99, 0, 'muzzleFlash')
+  bang.visible = false
+  for (let i = -2; i <= 2; i++) {
+    const flare = group(bang)
+    flare.rotation.z = i * 0.63
+    const reach = i === 0 ? 1.04 : 0.53
+    cyl(flare, flash, reach / 2, 0, 0, 0.008, reach, 'x', 10, 0.18).castShadow = false
+    cyl(flare, stroke, reach / 4, 0, 0.117, 0.008, reach / 2, 'x', 10, 0.113).castShadow = false
+  }
+  for (let i = 0; i < 3; i++) {
+    const puff = group(g, 1, 0.99, 0, 'smoke' + i)
+    puff.visible = false
+    orb(puff, smoke, 0, 0, 0, 0.24).castShadow = false
+    orb(puff, smoke, -0.16, 0.084, 0, 0.15).castShadow = false
+  }
   box(g, M.oak, -0.092, 0.582, 0, 1.59, 0.207, 0.618, 0.06)
   for (let side of [-1, 1]) {
     box(g, M.red, -0.185, 0.739, side * 0.245, 0.798, 0.327, 0.12, 0.051)
@@ -183,25 +234,26 @@ function ballbox(g) {
       cyl(g, M.iron, x, y, 0.54, 0.053, 0.014, 'z', 8)
       box(g, M.steel, x, y, 0.548, 0.066, 0.014, 0.004, 0).rotation.z = 0.755
     }
-  for (const [x, y, m] of [
-    [-0.303, 0.651, M.cherry],
+  for (const [x, y, m, name] of [
+    [-0.303, 0.651, M.red, 'feedBall'],
     [0.277, 0.653, M.lime],
-    [0.002, 1.131, M.yellow],
+    [0.002, 1.131, M.yellow, 'reserveBall'],
     [-0.398, 1.239, M.blue],
     [0.39, 1.237, M.cherry],
   ]) {
-    const ball = group(g, x, y, y > 1.2 ? -0.16 : 0.095)
-    const r = y > 1.2 ? 0.19 : 0.279
+    const ball = group(g, x, y, y > 1.2 ? -0.16 : 0.095, name)
+    const r = y > 1.2 ? 0.19 : name === 'feedBall' ? 0.25 : 0.279
     orb(ball, m, 0, 0, 0, r)
     ball.rotation.z = x * 2 - 0.58
     ring(ball, M.white, 0, 0, 0, r * 0.97, 0.014)
   }
   const glass = box(g, window, 0, 0.922, 0.468, 1.228, 1.119, 0.035, 0.011)
   glass.castShadow = false
-  // Raised enamel chevrons point towards the release slot.
-  for (const x of [-0.348, 0, 0.348]) {
-    for (const s of [-1, 1])
-      box(g, M.white, x + s * 0.064, 0.238, 0.537, 0.204, 0.058, 0.025, 0.008).rotation.z = s * 0.697
+  // Chevrons separate as the trapdoor opens.
+  for (const s of [-1, 1]) {
+    const door = group(g, 0, 0, 0, s < 0 ? 'doorLeft' : 'doorRight')
+    box(door, M.rubber, s * 0.149, 0.087, 0, 0.298, 0.09, 0.918)
+    box(door, M.white, s * 0.109, 0.238, 0.537, 0.3, 0.067, 0.025, 0.008).rotation.z = s * 0.697
   }
 }
 

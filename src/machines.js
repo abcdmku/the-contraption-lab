@@ -1,5 +1,4 @@
 import { parts, rad, spheres } from './parts.js'
-import { connections } from './circuits.js'
 
 const devices = new Set([
   'spring',
@@ -24,6 +23,7 @@ function pulse(sim, node, sound) {
 // Work in the device's coordinate system. Local X follows the belt or
 // direction of airflow and local Y points out of the spring plate.
 function interact(sim, dt, m, c, s) {
+  if (m.type === 'fan' && m.wired && !m.active) return
   const origin = m.body.translation()
   const hw = (m.length || parts[m.type][1]) / 2,
     hh = parts[m.type][2] / 2
@@ -90,7 +90,7 @@ function interact(sim, dt, m, c, s) {
         break
       case 'belt':
         // A belt can be turned through 180 degrees to run right-to-left.
-        if (onFace) push(4.75 - vx, 0)
+        if (onFace && (!m.wired || m.active)) push(4.75 - vx, 0)
         break
       case 'bumper':
         if (touching && ready) {
@@ -146,7 +146,6 @@ export function drive(sim, dt) {
       case 'jack': {
         // A loose jack operates immediately. A jack wired to a motor or
         // outlet waits for that part of the machine to turn on.
-        n.wired ??= connections(sim.nodes).some((link) => sim.nodes[link.to] === n)
         const elapsed = n.wired ? sim.time - (n.activatedAt ?? sim.time) : sim.time
         n.extension = Math.min(2.4, elapsed * 1.5)
         n.body.setNextKinematicTranslation(
