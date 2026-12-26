@@ -1,15 +1,13 @@
 import * as T from 'three'
-import { mat as M } from './materials.js'
+import { mat as M, standard } from './materials.js'
 import { PI, group, mesh, box, cyl, ring, bolt, cable, orb } from './shapes.js'
 
+const navy = standard(0x111537, 0.16, 0.48)
+const silver = standard(0xc4dbf2, 0.24, 0.39)
+const brass = standard(0xffb312, 0.27, 0.39)
+
 // Cut both faces and bevel the edges of the same plate, including its spokes.
-function wheelPlate(g, profile, depth, bevel, holes, orbit, holeRadius) {
-  for (let i = 0; i < holes; i++) {
-    const a = (2 * PI * i) / holes
-    const hole = new T.Path()
-    hole.absarc(orbit * Math.cos(a), orbit * Math.sin(a), holeRadius, 0, 2 * PI, true)
-    profile.holes.push(hole)
-  }
+function wheelPlate(g, material, profile, depth, bevel) {
   mesh(
     g,
     new T.ExtrudeGeometry(profile, {
@@ -17,9 +15,9 @@ function wheelPlate(g, profile, depth, bevel, holes, orbit, holeRadius) {
       bevelThickness: bevel,
       bevelSize: bevel,
       bevelSegments: 2,
-      curveSegments: 12,
+      curveSegments: 9,
     }),
-    M.steel,
+    material,
     0,
     0,
     -depth / 2,
@@ -49,40 +47,72 @@ function gear(g) {
     }
   }
   outline.closePath()
-  wheelPlate(wheel, outline, 0.158, 0.014, 6, 0.374, 0.117)
-  cyl(wheel, M.brass, 0, 0, 0, 0.218, 0.24, 'z', 48)
-  for (const side of [-1, 1]) {
-    ring(wheel, M.chrome, 0, 0, 0.092 * side, 0.535, 0.014, 'z')
-    ring(wheel, M.copper, 0, 0, 0.12 * side, 0.2, 0.015, 'z')
-    cyl(wheel, M.gun, 0, 0, 0.125 * side, 0.144, 0.018, 'z')
-    cyl(wheel, M.brass, 0, 0, 0.137 * side, 0.111, 0.028, 'z', 6)
-    // The recessed stud is a visual index for rotation at low speeds.
-    cyl(wheel, M.gun, 0, 0.373, 0.094 * side, 0.098, 0.012, 'z')
-    cyl(wheel, M.red, 0, 0.373, 0.103 * side, 0.079, 0.019, 'z', 6)
-    cyl(wheel, M.brass, 0, 0.373, 0.114 * side, 0.034, 0.015, 'z', 6)
+  // Swept spokes leave a visible direction cue even when the wheel turns
+  // slowly. The apertures are real openings through both sides.
+  const spokes = 5
+  for (let i = 0; i < spokes; i++) {
+    const a = (2 * PI * i) / spokes
+    const hole = new T.Path()
+    const point = (u, v) => new T.Vector2(u, v).rotateAround(new T.Vector2(), a)
+    const profile = [
+      [0.064, 0.245],
+      [0.155, 0.318],
+      [0.218, 0.41],
+      [0.202, 0.455],
+      [0.099, 0.485],
+      [-0.042, 0.496],
+      [-0.139, 0.472],
+      [-0.16, 0.439],
+      [-0.12, 0.338],
+      [-0.061, 0.262],
+      [-0.032, 0.24],
+    ]
+    hole.setFromPoints(profile.map(([x, y]) => point(x, y)))
+    hole.closePath()
+    outline.holes.push(hole)
   }
-  cyl(g, M.iron, 0, 0.76, 0, 0.066, 0.34, 'z')
+  wheelPlate(wheel, silver, outline, 0.158, 0.014)
+  cyl(wheel, navy, 0, 0, 0, 0.224, 0.244, 'z', 48)
+  for (const side of [-1, 1]) {
+    ring(wheel, navy, 0, 0, 0.091 * side, 0.536, 0.029, 'z')
+    ring(wheel, M.chrome, 0, 0, 0.095 * side, 0.576, 0.014, 'z')
+    ring(wheel, M.copper, 0, 0, 0.119 * side, 0.188, 0.025, 'z')
+    cyl(wheel, brass, 0, 0, 0.136 * side, 0.154, 0.044, 'z', 6)
+    for (let j = 0; j < spokes; j++) {
+      const stud = group(wheel)
+      stud.rotation.z = ((j - 0.5) * 2 * PI) / spokes
+      const r = j === 0 ? 0.092 : 0.054
+      cyl(stud, navy, 0, 0.377, 0.095 * side, r, 0.014, 'z', 12)
+      cyl(stud, j === 0 ? M.red : brass, 0, 0.377, 0.112 * side, r * 0.78, 0.027, 'z', 6)
+    }
+  }
+  cyl(g, navy, 0, 0.76, 0, 0.074, 0.34, 'z')
 }
 
 function pulley(g) {
   const wheel = group(g, 0, 0.45, 0, 'wheel')
   // The channel between the two flanges takes a belt along local z=0.
-  cyl(wheel, M.iron, 0, 0, 0, 0.331, 0.16, 'z', 48)
+  cyl(wheel, navy, 0, 0, 0, 0.331, 0.16, 'z', 48)
   ring(wheel, M.gun, 0, 0, 0, 0.323, 0.015, 'z')
   for (const side of [-1, 1]) {
     const flange = group(wheel, 0, 0, side * 0.097)
     const disc = new T.Shape()
     disc.absarc(0, 0, 0.431, 0, 2 * PI, false)
-    wheelPlate(flange, disc, 0.038, 0.0075, 5, 0.247, 0.064)
-    ring(flange, M.brass, 0, 0, side * 0.011, 0.426, 0.024, 'z')
-    ring(flange, M.chrome, 0, 0, side * 0.024, 0.347, 0.012, 'z')
-    cyl(flange, M.brass, 0, 0, side * 0.027, 0.142, 0.035, 'z')
-    cyl(flange, M.gun, 0, 0, side * 0.045, 0.099, 0.018, 'z', 24)
-    cyl(flange, M.copper, 0.12, 0.08, side * 0.034, 0.019, 0.023, 'z', 10)
-    box(flange, M.blue, -0.249, 0, 0.038 * side, 0.235, 0.117, 0.019, 0.008)
-    cyl(flange, M.white, -0.282, 0, 0.05 * side, 0.034, 0.011, 'z', 10)
+    for (let i = 0; i < 5; i++) {
+      const a = (2 * PI * i) / 5
+      const hole = new T.Path()
+      hole.absarc(0.245 * Math.cos(a), 0.245 * Math.sin(a), 0.086, 0, 2 * PI, true)
+      disc.holes.push(hole)
+    }
+    wheelPlate(flange, silver, disc, 0.038, 0.0075)
+    ring(flange, brass, 0, 0, side * 0.018, 0.417, 0.033, 'z')
+    ring(flange, navy, 0, 0, side * 0.026, 0.364, 0.024, 'z')
+    cyl(flange, navy, 0, 0, side * 0.028, 0.157, 0.035, 'z')
+    cyl(flange, M.copper, 0, 0, side * 0.044, 0.116, 0.018, 'z', 24)
+    box(flange, M.blue, -0.251, 0, 0.038 * side, 0.191, 0.114, 0.022, 0.006)
+    cyl(flange, M.paper, -0.274, 0, 0.052 * side, 0.041, 0.017, 'z', 10)
   }
-  cyl(g, M.brass, 0, 0.45, 0, 0.074, 0.34, 'z', 6)
+  cyl(g, brass, 0, 0.45, 0, 0.081, 0.34, 'z', 6)
 }
 
 function jack(g) {

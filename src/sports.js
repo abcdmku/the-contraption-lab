@@ -4,8 +4,8 @@ import { V, PI, group, orb, ring, cyl, cable, rod } from './shapes.js'
 
 // Three's sphere UVs put +Z at u = 1/4. Work in unit-sphere coordinates so
 // the grain, panel lines and dimples stay continuous at the texture seam.
-function skin(sample, width = 512) {
-  return paint(width, width / 2, (ctx, w, h) => {
+function skin(sample, width = 256) {
+  const map = paint(width, width / 2, (ctx, w, h) => {
     const img = ctx.createImageData(w, h)
     const pixels = img.data
     for (let j = 0; j < h; j++) {
@@ -24,6 +24,12 @@ function skin(sample, width = 512) {
     }
     ctx.putImageData(img, 0, 0)
   })
+  // Keep paint edges sharp on close-ups. Mip levels keep small stitches
+  // and speckles from flickering in the parts bin and on distant rolls.
+  map.anisotropy = 1
+  map.magFilter = T.NearestFilter
+  map.minFilter = T.NearestMipmapNearestFilter
+  return map
 }
 
 function tint(color, level) {
@@ -32,66 +38,64 @@ function tint(color, level) {
   )
 }
 
-function finish(map, gloss = 0.16) {
-  return new T.MeshPhysicalMaterial({
-    map,
-    roughness: gloss,
-    clearcoat: 1,
-    clearcoatRoughness: gloss * 0.65,
-  })
-}
-
 function bowling(g) {
   const radius = 0.56
   const sockets = [
-    [V(-0.21, 0.64, 0.74).normalize(), 0.112],
-    [V(0.111, 0.763, 0.638).normalize(), 0.112],
-    [V(0.17, 0.31, 0.936).normalize(), 0.135],
+    [V(-0.27, 0.49, 0.83).normalize(), 0.139],
+    [V(0.13, 0.62, 0.78).normalize(), 0.139],
+    [V(0.17, 0.155, 0.97).normalize(), 0.165],
   ]
-  const cutoffs = sockets.map(([n, r]) => n.clone().divideScalar(Math.sqrt(1 - r * r)))
+  const cutoffs = sockets.map(([n, r]) => ({
+    n,
+    hole: Math.sqrt(1 - r * r),
+    lip: Math.sqrt(1 - (r + 0.057) ** 2),
+  }))
+  // Chips of dark jade and lime are set in the green lacquer. Use 3D
+  // cells so the flecks don't narrow into pinstripes at the sphere's poles.
+  const chips = [0x00631d, 0x008315, 0x00ac0b, 0x00ce0f, 0x00ce0f, 0x12e910, 0x50fb12]
+  function grain(x, y, z, size) {
+    const t =
+      Math.sin(Math.floor(x * size) * 7.1 + Math.floor(y * size) * 13.5 + Math.floor(z * size) * 21.7) *
+      1327
+    return t - Math.floor(t)
+  }
   const map = skin((x, y, z) => {
-    for (const n of cutoffs) {
-      if (x * n.x + y * n.y + z * n.z > 1) return null
+    for (const { n, hole, lip } of cutoffs) {
+      const depth = x * n.x + y * n.y + z * n.z
+      if (depth > hole) return null
+      if (depth > lip) return y < n.y ? 0x79ff40 : 0x005113
     }
-    const swirl =
-      8 * x +
-      7 * z +
-      4 * Math.sin(y * 4 + 3 * x) +
-      1.7 * Math.sin(5 * z - 6 * x + 6 * y) +
-      0.5 * Math.sin(18 * y + 13 * z)
-    const fleck = Math.sin(69 * x + 75 * y) * Math.sin(84 * z)
-    const band = Math.sin(swirl) + 0.29 * Math.sin(3 * swirl + y * 4) + 0.08 * fleck
-    if (band > 0.84) return tint(0x5ae92c, 0.82 + 0.13 * band)
-    return tint(0x08d132, 0.64 + 0.26 * band)
+    const tone = 0.72 * grain(x, y, z, 7) + 0.28 * grain(x, y, z, 21)
+    return chips[Math.floor(tone * chips.length)]
   })
-  const shell = finish(map)
-  shell.alphaTest = 0.45
+  const shell = standard(0xffffff, 0, 0.26, { map, alphaTest: 0.45 })
   orb(g, shell, 0, 0, 0, radius)
-  const inner = standard(0x001007, 0, 0.71, { side: T.BackSide })
-  const lip = standard(0x05781b, 0, 0.2)
+  const inner = standard(0x010811, 0, 0.92, { side: T.BackSide })
+  const lip = standard(0x00230d, 0, 0.52)
   for (const [n, r] of sockets) {
     const socket = group(g)
     socket.quaternion.setFromUnitVectors(V(0, 0, 1), n)
     const z = radius * Math.sqrt(1 - r * r)
     cyl(socket, inner, 0, 0, z - 0.09, r * radius, 0.18, 'z')
-    ring(socket, lip, 0, 0, z - 0.003, r * radius, 0.007, 'z')
+    ring(socket, lip, 0, 0, z - 0.003, r * radius, 0.011, 'z')
   }
 }
 
 function basketball(g) {
   const map = skin((x, y, z, theta, phi) => {
     const channel = Math.min(Math.abs(y), Math.abs(x), Math.abs(Math.abs(x) - 0.43 - 0.59 * y * y))
-    if (channel < 0.031) return 0x201414
-    if (channel < 0.046) return 0xa23202
+    if (channel < 0.045) return 0x2f0c0a
+    if (channel < 0.071) return 0xd94a03
+    if (channel < 0.093) return 0xffe151
     // Stagger the little rubber pebbles in adjacent rows.
-    const row = 49 * theta
-    const columns = Math.round(308 * Math.sin((Math.floor(row) + 0.5) / 49))
+    const row = 19 * theta
+    const columns = Math.max(1, Math.round(119 * Math.sin((Math.floor(row) + 0.5) / 19)))
     const col = (phi * columns) / (2 * PI) + (Math.floor(row) % 2) * 0.5
     const edge = Math.hypot((row % 1) - 0.5, (col % 1) - 0.5)
-    return tint(0xff8409, 1 - edge * 0.28)
-  }, 768)
-  const leather = standard(0xffffff, 0, 0.59, { map, bumpMap: map, bumpScale: 0.018 })
-  orb(g, leather, 0, 0, 0, 0.53).rotation.set(-0.19, 0.26, -0.46)
+    return edge < 0.28 ? 0xffcb27 : edge < 0.52 ? 0xffac03 : 0xf88b00
+  })
+  const leather = standard(0xffffff, 0, 0.53, { map })
+  orb(g, leather, 0, 0, 0, 0.53).rotation.set(-0.15, 0.12, -0.38)
 }
 
 // Project a truncated icosahedron onto the sphere. The two nearest face
@@ -136,43 +140,45 @@ function soccer(g) {
       } else if (score > second) second = score
     }
     const gap = first - second
-    if (gap < 0.004) return 0x181a1d
-    return tint(panel < 12 ? 0x0d0d12 : 0xfffefd, Math.min(1, 0.63 + 21 * gap))
+    if (panel < 12 || gap < 0.008) return 0x01030a
+    return gap < 0.017 ? 0xb2bbd4 : 0xfffef6
   })
-  const material = standard(0xffffff, 0, 0.45, { map, bumpMap: map, bumpScale: 0.008 })
-  orb(g, material, 0, 0, 0, 0.51).rotation.z = 0.22
+  const material = new T.MeshPhysicalMaterial({ map, roughness: 0.81, specularIntensity: 0.025 })
+  orb(g, material, 0, 0, 0, 0.51).rotation.set(0.27, -0.12, 0.22)
 }
 
 function beach(g) {
-  const colors = [0xff1812, 0xffda06, 0x0465ed, 0xffffff, 0x09ba62, 0xffdc03]
+  const colors = [0x075bfa, 0xff1708, 0xffec00, 0xfffdf0]
   const map = skin((x, y, z, theta, phi) => {
-    if (Math.abs(y) > 0.95) return 0xfff8d8
-    const stripe = (phi * 3) / PI
-    return tint(colors[Math.floor(stripe)], Math.abs(stripe - Math.round(stripe)) < 0.014 ? 0.65 : 1)
+    if (Math.abs(y) > 0.937) return 0xfff8d8
+    const stripe = (phi * 4) / PI
+    return tint(colors[Math.floor(stripe) % 4], Math.abs(stripe - Math.round(stripe)) < 0.024 ? 0.64 : 1)
   })
   const ball = group(g)
-  ball.rotation.set(0.16, 0.64, -0.73)
-  orb(ball, standard(0xffffff, 0, 0.29, { map, bumpMap: map, bumpScale: 0.003 }), 0, 0, 0, 0.47)
+  ball.rotation.set(0.52, -0.18, -0.66)
+  orb(ball, standard(0xffffff, 0, 0.3, { map }), 0, 0, 0, 0.47)
   cyl(ball, M.white, 0, 0.469, 0, 0.046, 0.012)
 }
 
 function eight(g) {
-  const map = paint(512, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#08080c'
-    ctx.fillRect(0, 0, w, h)
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = '900 80px Arial'
-    for (const x of [w * 0.25, w * 0.75]) {
-      ctx.fillStyle = '#fffff2'
-      ctx.beginPath()
-      ctx.arc(x, h / 2, 45, 0, 2 * PI)
-      ctx.fill()
-      ctx.fillStyle = '#060608'
-      ctx.fillText('8', x, h / 2 + 4)
-    }
+  // Letter the two ivory inlays directly on the sphere. The two counters
+  // stay open at board scale, independent of the user's installed fonts.
+  const map = skin((x, y) => {
+    const distance = x * x + y * y
+    if (distance > 0.36) return 0x050719
+    if (distance > 0.32) return 0x9faac7
+    const u = Math.abs(x),
+      v = Math.abs(y)
+    const hole = u < 0.112 && Math.abs(v - 0.193) < 0.103
+    const ink = u < 0.276 && v < 0.448 && u + v < 0.632 && u - v < 0.215
+    return ink && !hole ? 0x020514 : 0xfffef2
   })
-  orb(g, finish(map, 0.19), 0, 0, 0, 0.36).rotation.set(-0.38, 0.17, 0.27, 'YXZ')
+  // Keep the black ink and its two tiny openings distinct when the light
+  // passes over the digit. The scene's coverage pass smooths the boundary.
+  map.minFilter = T.NearestFilter
+  map.generateMipmaps = false
+  const resin = new T.MeshPhysicalMaterial({ map, roughness: 0.45, specularIntensity: 0.036 })
+  orb(g, resin, 0, 0, 0, 0.36).rotation.set(-0.2, 0.04, 0.05)
 }
 
 // A single closed seam wraps both lobes of a baseball or a tennis ball.
@@ -187,17 +193,18 @@ function stitched(g, baseball) {
       2 * Math.sqrt(a * b) * Math.sin(2 * t),
     )
   const ball = group(g)
-  ball.rotation.set(-0.21, 0.13, baseball ? -0.58 : 0.35)
-  orb(ball, standard(baseball ? 0xfff7db : 0xcef514, 0, 0.87), 0, 0, 0, r)
+  ball.rotation.set(-0.18, 0.12, baseball ? -0.91 : 0.35)
+  orb(ball, standard(baseball ? 0xfff8e8 : 0xc4f707, 0, 0.87), 0, 0, 0, r)
   const path = Array.from({ length: 121 }, (_, i) =>
     point((i * PI) / 60)
-      .multiplyScalar(r - (baseball ? 0.001 : 0.015))
+      .multiplyScalar(r - (baseball ? 0.006 : 0.015))
       .toArray(),
   )
-  cable(ball, baseball ? standard(0xa35136) : M.paper, path, baseball ? 0.004 : 0.021, 180)
+  cable(ball, baseball ? standard(0x8e170c) : M.paper, path, baseball ? 0.013 : 0.028, 150)
   if (!baseball) return
-  for (let i = 0; i < 78; i++) {
-    const t = (i * 2 * PI) / 78
+  // Fewer, thicker stitches keep the red chevrons readable while rolling.
+  for (let i = 0; i < 38; i++) {
+    const t = (i * 2 * PI) / 38
     const p = point(t),
       tangent = point(t + 0.01)
         .sub(point(t - 0.01))
@@ -207,23 +214,22 @@ function stitched(g, baseball) {
     for (const side of [-1, 1]) {
       const end = middle
         .clone()
-        .addScaledVector(across, 0.021 * side)
-        .addScaledVector(tangent, -0.013)
-      rod(ball, M.red, middle.toArray(), end.toArray(), 0.0045, 5)
+        .addScaledVector(across, 0.042 * side)
+        .addScaledVector(tangent, -0.023)
+        .setLength(r)
+      rod(ball, M.red, middle.toArray(), end.toArray(), 0.009, 5)
     }
   }
 }
 
 function marble(g) {
   const map = skin((x, y, z) => {
-    const ribbon = y - 0.18 * Math.sin(2.6 * x + 3 * z)
-    if (Math.abs(ribbon) < 0.163) return 0x101586
-    if (Math.abs(ribbon) < 0.24) return ribbon < 0 ? 0x03edff : 0xcd20c6
-    return tint(0xd1fbff, 0.81 + 0.19 * Math.cos(10 * ribbon))
+    const ribbon = y - 0.215 * Math.sin(2.1 * x + 3 * z)
+    if (Math.abs(ribbon) < 0.2) return 0x15149c
+    if (Math.abs(ribbon) < 0.333) return ribbon < 0 ? 0x00b9ff : 0xdd00cb
+    return Math.abs(ribbon) < 0.51 ? 0xbbfeff : 0xfffeff
   })
-  const resin = finish(map, 0.09)
-  resin.metalness = 0.27
-  orb(g, resin, 0, 0, 0, 0.29).rotation.z = -0.45
+  orb(g, standard(0xffffff, 0, 0.23, { map }), 0, 0, 0, 0.29).rotation.z = -0.26
 }
 
 function golf(g) {
@@ -234,37 +240,40 @@ function golf(g) {
     const col = (columns * phi) / (2 * PI) + 0.5 * (row % 2)
     const u = columns === 1 ? 0 : col - Math.round(col)
     const d = Math.hypot(u, (theta * rows) / PI - row)
-    return tint(0xffffff, 0.6 + 0.4 * Math.min(1, (d / 0.445) ** 2))
+    return d < 0.23 ? 0x7183ab : d < 0.36 ? 0xc7d6ef : 0xfffef5
   })
-  orb(g, standard(0xffffff, 0, 0.42, { map, bumpMap: map, bumpScale: 0.014 }), 0, 0, 0, 0.26)
+  orb(g, standard(0xffffff, 0, 0.42, { map }), 0, 0, 0, 0.26)
 }
 
 function superball(g) {
   const map = skin((x, y) => {
     const latitude = Math.abs(y)
-    if (latitude < 0.13) return 0xffac15
-    if (latitude < 0.22) return 0xfff7cf
-    return 0xff3805
-  }, 256)
-  orb(g, finish(map, 0.24), 0, 0, 0, 0.25).rotation.set(0.28, 0, 0.57)
+    if (latitude < 0.161) return 0xffdb00
+    if (latitude < 0.26) return 0xfff7cf
+    if (latitude < 0.33) return 0x9e1808
+    return 0xff2700
+  })
+  orb(g, standard(0xffffff, 0, 0.29, { map }), 0, 0, 0, 0.25).rotation.set(0.28, 0, 0.57)
 }
 
 function rainbow(g) {
-  const colors = [0xfc303a, 0xffef04, 0x05f67d, 0xfb33d5, 0x361fdb, 0x00efff, 0xfff5e5]
+  const colors = [0xff0016, 0xffed00, 0x05ff68, 0xff00db, 0x3034ff, 0x00faff, 0xff8e02]
+  const rows = 13
   const map = skin((x, y, z, theta, phi) => {
-    const row = (theta * 16) / PI
+    const row = (theta * rows) / PI
     const j = Math.floor(row)
-    const columns = Math.round(32 * Math.sin(((j + 0.5) * PI) / 16))
+    const columns = Math.round(2 * rows * Math.sin(((j + 0.5) * PI) / rows))
     const col = ((phi * columns) / (2 * PI) + 0.5 * (j % 2)) % columns
     const i = Math.floor(col)
     // A fixed hash keeps the colored flecks stable on every copy of the ball.
     const seed = Math.abs(Math.sin(i * 35.7 + j * 17.3) * 23567.8)
     const dx = col - i - 0.5 + 0.08 * Math.sin(seed)
     const dy = row - j - 0.5 + 0.08 * Math.cos(seed)
-    if (dx * dx + dy * dy > 0.17) return 0x1b95ff
+    if (Math.abs(dx) + Math.abs(dy) > 0.71) return 0x0e29bd
+    if (dx < -0.19 && dy < -0.19) return 0xecfbff
     return colors[Math.floor(seed) % colors.length]
   })
-  orb(g, finish(map, 0.3), 0, 0, 0, 0.455).rotation.z = 0.4
+  orb(g, standard(0xffffff, 0, 0.4, { map }), 0, 0, 0, 0.455).rotation.z = 0.4
 }
 
 const models = {

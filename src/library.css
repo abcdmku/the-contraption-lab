@@ -46,8 +46,12 @@
 .lib-heading label:focus-within {
   outline: 3px solid #173b96;
 }
-.lib-heading i {
-  font-size: 0.8em;
+.lib-heading img,
+.lib-steps img,
+.lib-levels img {
+  width: 22px;
+  height: 22px;
+  image-rendering: pixelated;
 }
 .lib-heading input,
 .lib-book select {
@@ -153,8 +157,7 @@
   min-width: 1.3em;
   text-align: center;
 }
-.lib-levels i {
-  color: #13781c;
+.lib-levels img {
   margin-left: auto;
 }
 .lib-parts {
@@ -179,8 +182,7 @@
   max-height: 102px;
   width: 96%;
   object-fit: contain;
-  image-rendering: auto;
-  filter: drop-shadow(2px 3px 0 #33427846);
+  image-rendering: pixelated;
 }
 .lib-grid button:only-child:not(:has(img)) {
   grid-column: 1 / -1;
@@ -205,9 +207,7 @@
     inset 2px 2px 2px #542508,
     inset -2px -2px #fffbb2;
 }
-.lib-levels button[aria-current] i {
-  color: #9bff83;
-}
+
 .lib-note {
   text-align: center;
   min-height: 2.45em;

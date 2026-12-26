@@ -28,13 +28,14 @@ main {
   position: relative;
   overflow: hidden;
   background: #7d9fff;
-  background: linear-gradient(165deg, #85aaff, #799afa 74%, #7fa2ff);
+
   isolation: isolate;
 }
 #world.aqua {
-  background: linear-gradient(#9ceaff, #8cddfa);
+  background: #99e9fa;
 }
 #board {
+  image-rendering: pixelated;
   width: 100%;
   height: 100%;
   display: block;
@@ -59,7 +60,7 @@ button img {
   display: block;
   pointer-events: none;
   -webkit-user-drag: none;
-  image-rendering: auto;
+  image-rendering: pixelated;
 }
 button:focus-visible {
   outline: 3px dotted #002b86;
@@ -79,28 +80,28 @@ button:disabled {
   cursor: default;
   opacity: 0.4;
 }
-button i {
-  pointer-events: none;
+#context button img {
+  width: min(27px, 1.22em);
+  height: min(27px, 1.22em);
 }
 .gold {
   border: 2px solid #261100;
-  border-radius: clamp(7px, 1.3vh, 16px);
-  background: linear-gradient(
-    90deg,
-    #fff493 0%,
-    #ffe300 6%,
-    #fdb505 15%,
-    #ffd214 55%,
-    #ffb006 87%,
-    #ec8802 94%,
-    #a84800 100%
-  );
+  border-radius: 7px;
+  background-color: #ffc809;
+  background-image:
+    linear-gradient(
+      90deg,
+      #fff676 0 5px,
+      #ffe515 5px 8px,
+      transparent 8px calc(100% - 9px),
+      #ffa700 calc(100% - 9px)
+    ),
+    linear-gradient(#ffed3c 0 6px, transparent 6px calc(100% - 10px), #ffab04 calc(100% - 10px));
   box-shadow:
-    inset 1px 1px #fffdd9,
-    inset 4px 4px #fff06c,
-    inset -2px -2px #5d2003,
-    inset -5px -5px #cb6400,
-    inset 0 -8px #fff000;
+    inset 2px 2px #fffef4,
+    inset -2px -2px #632600,
+    inset -5px -5px #d57600,
+    inset 4px 4px #fff56b;
 }
 aside {
   display: flex;
@@ -119,8 +120,8 @@ aside button {
   height: calc(var(--edge) * 0.78);
 }
 #tools > button img {
-  width: 82%;
-  height: 89%;
+  width: 94%;
+  height: 98%;
   object-fit: contain;
 }
 #tools #undo,
@@ -128,22 +129,32 @@ aside button {
   height: calc(var(--edge) * 0.56);
 }
 [data-icon] img {
-  filter: drop-shadow(1px 2px 0 #54290070);
+  image-rendering: pixelated;
 }
 #tools button:disabled {
-  opacity: 0.53;
-  filter: saturate(0.5);
+  opacity: 0.58;
+  filter: saturate(0.65);
 }
 #tools .pair {
   height: calc(var(--edge) * 0.43);
 }
 #tools button.on {
-  background-color: #dc8209;
-  border-radius: 7px;
+  background-color: #e49704;
+  border-radius: 2px;
 }
 .spacer {
   flex: 1;
   min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.spacer::after {
+  content: '';
+  width: 80%;
+  height: 2px;
+  background: #cc6c00;
+  box-shadow: 0 2px #fff671;
 }
 .pair {
   display: flex;
@@ -180,14 +191,14 @@ aside button {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  background: linear-gradient(90deg, #77c7fb, #97dcff 46%, #7ac8ff);
-  border-radius: 8px;
+  background: #8ed6ff;
+  border-radius: 4px;
   border: 2px solid #321700;
   padding: 4px;
   box-shadow:
     0 2px #fff672,
     -1px -1px #c87700,
-    inset 3px 3px 2px #284268ad,
+    inset 2px 2px #346fba,
     inset -2px -2px #d8f7ff;
   overflow: hidden;
 }
@@ -206,11 +217,10 @@ aside button {
 .part img {
   display: block;
   height: calc(100% - 1em);
-  width: 110%;
+  width: 104%;
   max-height: calc(var(--edge) * 0.95);
   object-fit: contain;
-  image-rendering: auto;
-  filter: drop-shadow(1px 2px 0 #15254785);
+  image-rendering: pixelated;
 }
 .part span {
   font-size: 0.93em;
@@ -225,22 +235,38 @@ aside button {
   font-size: calc(var(--edge) * 0.33);
 }
 #run {
-  font: clamp(15px, 2.6vh, 28px) 'Lilita One';
+  font: clamp(18px, 3.3vh, 34px)/1 'Jersey 10';
   gap: 3px;
   color: #1a3303;
   height: calc(var(--edge) * 0.78);
   border: 2px solid #341c0b;
-  border-radius: 8px;
-  background: linear-gradient(#befb4e, #85cf26 46%, #4c9d0d);
+  border-radius: 4px;
+  background: #99e62a;
   box-shadow:
     inset 2px 2px #efff9c,
     inset -3px -3px #295507,
     0 2px #fff175;
   text-shadow: 0 1px #e9ff9c;
 }
-#run i {
-  font-size: 1.37em;
-  filter: drop-shadow(1px 1px #dfffaf);
+#run .run-icon {
+  display: flex;
+  width: clamp(20px, calc(var(--edge) * 0.42), 44px);
+  aspect-ratio: 1;
+}
+#run img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+footer [data-icon] img {
+  width: 65%;
+  height: 78%;
+  object-fit: contain;
+}
+#pages [data-icon] img {
+  height: 100%;
+  width: 85%;
+  object-fit: contain;
 }
 #run.running {
   background: linear-gradient(#ff8e56, #fc3624);
@@ -260,25 +286,19 @@ footer.gold {
   grid-column: 1/-1;
   display: flex;
   padding: var(--trim);
-  background: linear-gradient(#ffef35, #ffaa00 25%, #ffdb00 80%, #f59400);
 }
 footer > button:not(#objective) {
-  font-size: calc(var(--footer) * 0.4);
   width: calc(var(--edge) * 0.87);
-  color: #f6b700;
-  -webkit-text-stroke: 2px #241200;
-  text-shadow:
-    -2px -2px white,
-    2px 2px #8e3100;
 }
 #objective {
   flex: 1;
   cursor: pointer;
   border: 2px solid #512600;
-  border-radius: 7px;
-  background: linear-gradient(90deg, #fff090, #fffdde 11%, #ffffed 45%, #fffee6 89%, #ffee4e);
+  border-radius: 5px;
+  background-color: #fffff1;
+  overflow: hidden;
   box-shadow:
-    inset 2px 2px 1px #86511d,
+    inset 2px 2px #86511d,
     inset -2px -2px #fffffa,
     0 2px #ffffb0;
   font-size: clamp(22px, 3.8vh, 46px);
@@ -286,8 +306,23 @@ footer > button:not(#objective) {
   padding: 0 6px;
   text-shadow: 1px 1px #fff89f;
 }
+#objective::before,
+#objective::after {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: min(16%, 110px);
+  background: var(--stippling) left center / 100% 100%;
+  image-rendering: pixelated;
+}
+#objective::after {
+  left: auto;
+  right: 2px;
+  transform: rotate(180deg);
+}
 #goal {
   position: relative;
+  z-index: 1;
 }
 #toast,
 #context {
@@ -495,12 +530,12 @@ p {
   .gold {
     border-radius: 6px;
   }
-  #run span,
+  #run span:last-child,
   #context .name {
     display: none;
   }
-  #run i {
-    font-size: 21px;
+  #run .run-icon {
+    width: 28px;
   }
   #shelf {
     padding: 2px;
@@ -545,9 +580,13 @@ p {
   #tools #undo,
   #tools #redo {
     height: 100%;
-    width: 10%;
+    flex: 1 1 0;
+    min-width: 0;
   }
   #tools .pair {
+    display: none;
+  }
+  #tools .spacer {
     display: none;
   }
   #tray > .pair {

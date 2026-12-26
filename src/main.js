@@ -1,12 +1,9 @@
 import '@fontsource/jersey-10/latin-400.css'
 import '@fontsource/changa-one/latin-400.css'
-import '@fontsource/lilita-one/latin-400.css'
-import '@phosphor-icons/web/fill/style.css'
-import '@phosphor-icons/web/bold/style.css'
 import './style.css'
 import * as view from './view.js'
 import { parts, part, size, dynamic, adjustable, footprint, spheres } from './parts.js'
-import { icon } from './icons.js'
+import { icon, stippling } from './icons.js'
 import { Simulation, ready, dt } from './physics.js'
 import { canLink, leads } from './connections.js'
 import { snapPlacement, blockedBy } from './snap.js'
@@ -22,6 +19,7 @@ const favicon = document.createElement('link')
 favicon.rel = 'icon'
 favicon.href = icon('hammer')
 document.head.append(favicon)
+$('objective').style.setProperty('--stippling', stippling())
 function sprite(btn, name) {
   btn.innerHTML = '<img src="' + icon(name) + '" alt="">'
 }
@@ -222,7 +220,7 @@ function context() {
   c.append(label)
   function action(name, title, fn) {
     const btn = document.createElement('button')
-    btn.innerHTML = '<i class="ph-bold ph-' + name + '"></i>'
+    sprite(btn, name)
     btn.title = title
     btn.setAttribute('aria-label', title)
     btn.onclick = fn
@@ -733,7 +731,8 @@ function resetView() {
   $('goal').textContent = level.goal
   view.hint(showHint ? level.solution : [])
   $('run').classList.remove('running')
-  $('run').innerHTML = '<i class="ph-fill ph-play"></i><span>RUN</span>'
+  sprite($('run').firstElementChild, 'play')
+  $('run').lastElementChild.textContent = 'RUN'
   $('run').title = 'Run machine (Space)'
   $('run').setAttribute('aria-label', $('run').title)
   refresh()
@@ -773,7 +772,8 @@ function run() {
   wonAt = 0
   if (follow) view.follow(items[watch])
   $('run').classList.add('running')
-  $('run').innerHTML = '<i class="ph-fill ph-stop"></i><span>STOP</span>'
+  sprite($('run').firstElementChild, 'stop')
+  $('run').lastElementChild.textContent = 'STOP'
   $('run').title = 'Stop and edit (Space)'
   $('run').setAttribute('aria-label', $('run').title)
   sound('run')

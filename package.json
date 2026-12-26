@@ -13,8 +13,6 @@
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@fontsource/changa-one": "^6.0.0",
     "@fontsource/jersey-10": "^6.0.0",
-    "@fontsource/lilita-one": "^6.0.0",
-    "@phosphor-icons/web": "^2.1.2",
     "three": "^0.188.0"
   },
   "devDependencies": {

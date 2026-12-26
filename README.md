@@ -6,6 +6,8 @@ Build chain reactions from a side view. The pieces are 3D meshes, and the simula
 
 The lab has **100 puzzles in 15 chapters** and **106 parts in 14 bins**. First Steps and Blast Alley adapt scenes in the supplied reference images. The other chapters include original machines built around pinball, optics, clockwork animals, wind power, water wheels and factory equipment.
 
+The 3D workshop is drawn on a low-resolution pixel grid. Outlines, a 16-step ramp per color channel, and ordered dithering apply to each frame, including when you rotate the view. The toolbar uses hand-drawn 32 by 32 bitmaps. The parts bin renders matching 46 by 32 previews from the same models.
+
 ## Playing
 
 - Drag a part out of the blue tray or tap it and then tap a destination. Use the controls under a selected part to change its angle or length. The original starting pieces are fixed during editing.
@@ -61,4 +63,4 @@ Three.js renders the models. Rapier advances the world at 120 fixed steps per si
 
 The tutorial reference sheet supplied for this project credits David Morris (Gary Master), 2007. The Incredible Machine 3 is the inspiration for the workshop. No original game executable or soundtrack is bundled.
 
-Third-party dependencies include Three.js, Rapier, Phosphor Icons, Jersey 10, Changa One and Lilita One. See the [third-party notices](public/third-party-notices.txt).
+Third-party dependencies include Three.js, Rapier, Jersey 10 and Changa One. See the [third-party notices](public/third-party-notices.txt).

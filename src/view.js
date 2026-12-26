@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { PixelPaint, pixelSize } from './pixel.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { connections } from './circuits.js'
 import { Lines } from './lines.js'
@@ -9,17 +10,17 @@ import { art } from './packs/art.js'
 import { mat as M } from './materials.js'
 import { model, fulcrum } from './models.js'
 import { size, offset, rad } from './parts.js'
-import { group, plate, V } from './shapes.js'
+import { group, V } from './shapes.js'
 
 const canvas = document.querySelector('#board')
 const renderer = new T.WebGLRenderer({
   canvas,
-  antialias: true,
+  antialias: false,
   alpha: true,
   powerPreference: 'high-performance',
 })
-renderer.toneMapping = T.ACESFilmicToneMapping
-renderer.toneMappingExposure = 0.94
+const workshopPaint = new PixelPaint()
+const binPaint = new PixelPaint()
 const scene = new T.Scene()
 function lightStudio() {
   const pmrem = new T.PMREMGenerator(renderer)
@@ -29,19 +30,18 @@ function lightStudio() {
   room.dispose()
 }
 lightStudio()
-scene.environmentIntensity = 0.67
-const key = new T.DirectionalLight(0xffedd3, 2.54)
+scene.environmentIntensity = 0.37
+const key = new T.DirectionalLight(0xfff3d7, 3.3)
 key.position.set(-5, 8, 12)
 scene.add(key)
-const rim = new T.DirectionalLight(0xffedc4, 1.46)
+const rim = new T.DirectionalLight(0xfffbaa, 1.8)
 rim.position.set(3, 6, -6)
 scene.add(rim)
-scene.add(new T.HemisphereLight(0xe1f3ff, 0x907a8a, 0.72))
+scene.add(new T.HemisphereLight(0xc0dcff, 0x87567b, 0.43))
 const thumbs = {}
 const studio = scene.clone()
 studio.environment = scene.environment
-const preview = new T.WebGLRenderTarget(200, 140, { samples: 4 })
-preview.texture.colorSpace = T.SRGBColorSpace
+const preview = new T.WebGLRenderTarget(46, 32, { depthBuffer: false })
 const stamp = document.createElement('canvas')
 stamp.width = preview.width
 stamp.height = preview.height
@@ -53,7 +53,6 @@ export function thumbnail(type) {
   if (renderer.getContext().isContextLost()) return ''
   renderer.shadowMap.enabled = false
   const camera = new T.OrthographicCamera(-1, 1, 0.7, -0.7, 0.1, 50)
-  renderer.setRenderTarget(preview)
   const m = model(type)
   const [w, h, d] = size(type)
   const center = V(0, h / 2 - offset(type), 0)
@@ -62,7 +61,7 @@ export function thumbnail(type) {
       ? [10, 5, 5]
       : type === 'tower' || type === 'ramp'
         ? [4, 3.8, 11]
-        : [5, 6, 11]),
+        : [3, 3, 12]),
   )
   camera.lookAt(center)
   camera.updateMatrixWorld()
@@ -79,14 +78,14 @@ export function thumbnail(type) {
   })
   const span = bounds.getSize(V()),
     c = bounds.getCenter(V())
-  const scale = Math.max(span.x / 2, span.y / 1.4) * 1.086
+  const scale = Math.max(span.x / 2, span.y / 1.4) * 1.13
   camera.left = c.x - scale
   camera.right = c.x + scale
   camera.top = c.y + 0.7 * scale
   camera.bottom = c.y - 0.7 * scale
   camera.updateProjectionMatrix()
   studio.add(m)
-  renderer.render(studio, camera)
+  binPaint.draw(renderer, studio, camera, preview)
   renderer.readRenderTargetPixels(preview, 0, 0, preview.width, preview.height, pixels)
   const stride = 4 * preview.width
   for (let i = 0; i < preview.height; i++)
@@ -108,11 +107,9 @@ key.shadow.bias = -0.00018
 key.shadow.normalBias = 0.018
 key.shadow.radius = 4
 renderer.shadowMap.autoUpdate = false
-key.position.set(-3.5, 13.5, 18)
+key.position.set(-11, 23, 14)
 scene.add(key.target)
 key.target.position.y = 8
-const back = plate(scene, new T.ShadowMaterial({ opacity: 0.22, color: 0x13265e }), 0, 8, -1.03, 150, 120)
-back.castShadow = false
 const camera = new T.OrthographicCamera(-12, 12, 8, -8, 0.1, 130)
 const pieces = group(scene)
 const lines = new Lines(scene)
@@ -161,7 +158,7 @@ function makePiece(p, i) {
   obj.traverse((o) => {
     if (o.name) anim[o.name] = o
   })
-  return { m, stand, anim, obj }
+  return { m, stand, anim, obj, type: p.type }
 }
 let links = [],
   plan = {}
@@ -184,6 +181,7 @@ export function arrange(items) {
     if (stand) stand.position.set(p.x, m.position.y - 1.05, 0)
   })
   lines.arrange(items, connections(items, plan), links)
+  updateHints()
   dirty = renderer.shadowMap.needsUpdate = true
 }
 export function previewLead(items, indices, tail, joining = false) {
@@ -275,8 +273,8 @@ function updateCamera() {
 }
 export function home() {
   focus = V(0, 8, 0)
-  azimuth = -0.052
-  elevation = 0.104
+  azimuth = 0
+  elevation = 0.048
   zoom = 1
   updateCamera()
 }
@@ -285,7 +283,7 @@ function resize() {
   const w = canvas.clientWidth,
     h = canvas.clientHeight
   if (!w || !h) return
-  renderer.setDrawingBufferSize(w, h, Math.min(devicePixelRatio, 2, Math.sqrt(3000000 / (w * h))))
+  renderer.setDrawingBufferSize(...pixelSize(w, h), 1)
   updateCamera()
 }
 resize()
@@ -394,18 +392,42 @@ export function mark(p, dragging = false, blocked = false) {
   }
   dirty = true
 }
-const hintMat = new T.MeshBasicMaterial({
-  color: 0xffed5a,
-  transparent: true,
-  opacity: 0.49,
-  depthWrite: false,
-  toneMapped: false,
+// Shade the guide as a two-ink halftone at the same pixel pitch as PixelPaint.
+const hintMat = new T.ShaderMaterial({
+  polygonOffset: true,
+  polygonOffsetUnits: 4,
+  vertexShader: `
+    void main() {
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+    }
+  `,
+  fragmentShader: `
+    void main() {
+      vec2 cell = floor(gl_FragCoord.xy * .5);
+      float dotInk = mod(cell.x + cell.y, 2.);
+      gl_FragColor = vec4(mix(vec3(1.,.52,.025),vec3(1.,1.,.6),dotInk),1.);
+      #include <colorspace_fragment>
+    }
+  `,
 })
+function updateHints() {
+  if (!ghost) return
+  for (const frame of ghost.children) {
+    frame.visible = !objects.some(
+      ({ type, m }) =>
+        type === frame.userData.type &&
+        m.position.distanceToSquared(frame.position) < 0.0001 &&
+        Math.abs(m.scale.x - frame.scale.x) < 0.001 &&
+        m.quaternion.angleTo(frame.quaternion) < 0.001,
+    )
+  }
+}
 export function hint(points = []) {
   if (ghost) scene.remove(ghost)
   ghost = group(scene)
   for (const p of points) {
     const frame = group(ghost)
+    frame.userData.type = p.type
     const m = model(p.type)
     frame.add(m)
     m.traverse((o) => {
@@ -419,11 +441,12 @@ export function hint(points = []) {
     frame.rotation.z = rad(p.angle)
     frame.scale.x = (p.length || size(p.type)[0]) / size(p.type)[0]
   }
+  updateHints()
   dirty = true
 }
 export function draw() {
   if (dirty) {
-    renderer.render(scene, camera)
+    workshopPaint.draw(renderer, scene, camera)
     dirty = false
   }
 }

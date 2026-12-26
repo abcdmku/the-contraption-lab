@@ -7,80 +7,122 @@ function textured(color, map, bumpScale, roughness = 0.84, metalness = 0) {
   return standard(color, metalness, roughness, { map, bumpMap: map, bumpScale })
 }
 
-function masonry(g, stone) {
-  const grit = paint(192, 96, (c, w, h) => {
-    c.fillStyle = '#e6deda'
-    c.fillRect(0, 0, w, h)
-    for (let i = 0; i < 1200; i++) {
-      c.fillStyle = rng() > 0.3 ? '#24131c29' : '#fff8eaab'
-      c.fillRect(rng() * w, rng() * h, rng() * 4, 1 + rng() * 2)
-    }
-    speckle(c, w, h, 43)
-  })
-  const shades = stone ? [0x9b9ca6, 0x7c8193, 0xb6bbc2] : [0xe4300c, 0xc51807, 0xf14313]
-  const faces = shades.map((color) => textured(color, grit, 0.027))
-  const mortar = textured(stone ? 0x595458 : 0xffebbd, grit, 0.01)
-  box(g, mortar, 0, 0.28, 0, 3.17, 0.53, 1.22)
-  const runs = stone
-    ? [
-        [0.9, 0.73, 0.62, 0.95],
-        [0.48, 0.92, 0.78, 0.66, 0.36],
-      ]
-    : [Array(6).fill(3.2 / 6), [3.2 / 12, ...Array(5).fill(3.2 / 6), 3.2 / 12]]
-  for (let row = 0; row < 2; row++) {
-    for (let lane = 0; lane < 2; lane++) {
-      let x = -1.6
-      const blocks = runs[(row + lane) % 2]
-      blocks.forEach((w, i) => {
-        const low = row === 0
-        const block = box(
-          g,
-          faces[(i + lane + row * 2) % 3],
-          x + w / 2,
-          low ? 0.132 : 0.428,
-          lane ? 0.32 : -0.32,
-          w - 0.032,
-          0.264,
-          0.61,
-          stone ? 0.057 : 0.018,
-        )
-        // Leave the two exposed ends flush when lengths are joined.
-        if (i === 0 || i === blocks.length - 1) {
-          block.position.x += i === 0 ? -0.008 : 0.008
-          block.scale.x = (w - 0.016) / (w - 0.032)
-        }
-        x += w
-      })
-    }
+// Paint at two texels per workshop pixel. Mortar, chips and painted highlights
+// occupy complete cells in the first mip level as well as in the close-up.
+function pixelMap(w, h, draw) {
+  const map = paint(w, h, draw)
+  map.anisotropy = 1
+  map.magFilter = T.NearestFilter
+  map.minFilter = T.NearestMipmapLinearFilter
+  return map
+}
+
+// Rails share geometry and materials. Derive repeats from each instance's
+// transform so extending one rail does not stretch its pattern or its neighbours.
+function railPaint(map, mapping) {
+  const material = standard(0xffffff, 0, 0.94, { map })
+  const compile = material.onBeforeCompile
+  const key = material.customProgramCacheKey()
+  material.customProgramCacheKey = () => key + mapping
+  material.onBeforeCompile = function (shader, renderer) {
+    compile.call(this, shader, renderer)
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <uv_vertex>',
+      `
+      #include <uv_vertex>
+      vec3 railAxis = modelMatrix[0].xyz;
+      float railScale = length(railAxis);
+      ${mapping}
+    `,
+    )
   }
+  return material
+}
+
+function masonry(g, stone) {
+  const granite = ['#918ea0', '#706b84', '#9ea4b7', '#747888', '#aba8a3', '#858597']
+  const fired = [
+    ['#cb0e06', '#b7070a', '#d81005', '#b80805', '#c20908', '#bb0b09'],
+    ['#a40610', '#8c0514', '#ab050a', '#900411', '#a70809', '#9d0613'],
+  ]
+  const map = pixelMap(144, 28, (c, width, height) => {
+    function dab(color, x, y, w, h) {
+      c.fillStyle = color
+      c.fillRect(x, y, w, h)
+    }
+    dab(stone ? '#252436' : '#fff4c4', 0, 0, width, height)
+    const gleam = stone ? '#e0dece' : '#ff6e29'
+    const shade = stone ? '#44405e' : '#59031a'
+    for (let row = 0; row < 2; row++) {
+      // The two halves of a brick at the ends form one block across a join.
+      for (let i = 0; i < 6 + row; i++) {
+        const tile = i % 6
+        const x = i * 24 - row * 12 + 2
+        const y = row * 14 + 2
+        const color = stone ? granite[(tile + row * 3) % 6] : fired[row][tile]
+        const bleed = stone ? 0 : 0.15
+        dab(color, x - bleed, y - bleed, 22 + 2 * bleed, 12 + 2 * bleed)
+        dab(shade, x + 21, y + 1, 1, 11)
+        dab(shade, x + 1, y + 10, 20, 2)
+        dab(gleam, x, y, 11 + tile, 1)
+        dab(gleam, x, y, 1, 6)
+        if (!stone) continue
+        for (let chip = 0; chip < 9; chip++) {
+          const dx = 2 + ((7 * tile + 5 * chip + 3 * row) % 16)
+          const dy = 2 + ((tile + 3 * chip + 2 * row) % 7)
+          dab(shade, x + dx, y + dy, 2, 1)
+          dab(gleam, x + dx, y + dy + 1, 1, 1)
+        }
+      }
+    }
+  })
+  const brick = railPaint(
+    map,
+    `
+    float spans = max(1.0, floor(6.0 * railScale + 0.5));
+    float depth = abs(normal.y) > 0.5 ? 2.0 : 1.0;
+    if (abs(normal.x) > 0.5) {
+      vMapUv *= vec2(2.0 / 6.0, 1.0);
+    } else if (abs(railAxis.y) > abs(railAxis.x)) {
+      // Stack horizontal courses even when the player turns a wall upright.
+      vec2 course = railAxis.y > 0.0 ? vec2(1.0-uv.y, uv.x) : vec2(uv.y, 1.0-uv.x);
+      vMapUv = course * vec2(depth / 6.0, spans);
+    } else {
+      vMapUv *= vec2(spans / 6.0, depth);
+    }
+    vMapUv += vec2(1.0 / 144.0, -1.0 / 28.0);
+  `,
+  )
+  box(g, brick, 0, 0.28, 0, 3.2, 0.56, 1.25, 0)
 }
 
 function girder(g) {
-  const stripes = paint(512, 256, (c, w, h) => {
-    c.fillStyle = '#ffcf00'
+  const stripes = pixelMap(32, 64, (c, w, h) => {
+    c.fillStyle = '#ffe908'
     c.fillRect(0, 0, w, h)
-    c.fillStyle = '#101016'
-    for (let x = 0; x < w + h; x += 128) {
-      c.beginPath()
-      c.moveTo(x, 0)
-      c.lineTo(x + 64, 0)
-      c.lineTo(x + 64 - h, h)
-      c.lineTo(x - h, h)
-      c.fill()
+    for (let y = 0; y < h; y++) {
+      for (let x = -(y % w); x < w; x += w) {
+        c.fillStyle = '#0d0914'
+        c.fillRect(x, y, 16, 1)
+        c.fillStyle = '#fffca6'
+        c.fillRect(x + 16, y, 2, 1)
+        c.fillStyle = '#f7a400'
+        c.fillRect(x + 30, y, 2, 1)
+      }
     }
-    for (let i = 0; i < 600; i++) {
-      c.fillStyle = rng() > 0.5 ? '#9e968ad0' : '#291d197a'
-      c.fillRect(rng() * w, rng() * h, 2 + rng() * 8, rng() * 1.6)
-    }
-    speckle(c, w, h, 16)
   })
-  const top = textured(0xffffff, stripes, 0.006, 0.38, 0.23)
+  const enamel = railPaint(
+    stripes,
+    `
+    vMapUv *= vec2(4.0 * railScale, abs(normal.y) > 0.5 ? 0.87 : 0.265625);
+  `,
+  )
   box(g, M.gun, 0, 0.22, 0, 3.16, 0.42, 1.211, 0.042)
-  plate(g, top, 0, 0.432, 0, 2.68, 1.148, true)
+  plate(g, enamel, 0, 0.432, 0, 2.68, 1.148, true)
   for (const s of [-1, 1]) {
     const face = group(g)
     if (s < 0) face.rotation.y = PI
-    plate(face, M.stripe, 0, 0.22, 0.608, 2.68, 0.322)
+    plate(face, enamel, 0, 0.22, 0.608, 2.68, 0.362)
     box(face, M.steel, 0, 0.395, 0.595, 2.68, 0.036, 0.044, 0.009)
     box(face, M.iron, 0, 0.042, 0.595, 2.68, 0.04, 0.044, 0.009)
     box(face, M.steel, 1.46, 0.214, 0, 0.28, 0.428, 1.216, 0.033)
@@ -98,14 +140,37 @@ function girder(g) {
 }
 
 function pipe(g) {
-  const gold = standard(0xffca18, 0.71, 0.23)
-  cyl(g, gold, 0, 0.21, 0, 0.167, 2.87, 'x', 40, 0.167, true)
+  // A slender brass tube is only eight pixels wide at the default zoom.
+  // Paint a long reflection into the curved surface on both sides.
+  const glint = pixelMap(64, 4, (c, w, h) => {
+    const tones = [
+      '#441127',
+      '#87320b',
+      '#cc6307',
+      '#f59c09',
+      '#ffcf00',
+      '#fff127',
+      '#fffee1',
+      '#ffea20',
+      '#be5808',
+    ]
+    for (let x = 0; x < w; x++) {
+      const rise = -Math.sin(((x + 0.5) * 2 * PI) / w)
+      c.fillStyle = tones[Math.floor((rise + 1) * 4.5)]
+      c.fillRect(x, 0, 1, h)
+    }
+  })
+  const gold = standard(0xffba05, 0.15, 0.51)
+  const seam = standard(0x501420, 0, 0.84)
+  const tube = standard(0xffffff, 0, 0.81, { map: glint })
+  cyl(g, tube, 0, 0.21, 0, 0.167, 2.87, 'x', 40, 0.167, true)
   for (const s of [-1, 1]) {
     const end = group(g)
     if (s < 0) end.rotation.y = PI
-    cyl(end, M.copper, 1.357, 0.21, 0, 0.176, 0.04, 'x')
-    cyl(end, gold, 1.472, 0.21, 0, 0.21, 0.214, 'x', 12, 0.21, true)
-    for (const x of [1.376, 1.562]) ring(end, M.brass, x, 0.21, 0, 0.19, 0.02, 'x')
+    cyl(end, seam, 1.346, 0.21, 0, 0.184, 0.054, 'x')
+    cyl(end, gold, 1.472, 0.21, 0, 0.206, 0.214, 'x', 12, 0.206, true)
+    for (const x of [1.39, 1.554]) ring(end, tube, x, 0.21, 0, 0.187, 0.023, 'x')
+    cyl(end, seam, 1.47, 0.21, 0, 0.21, 0.036, 'x', 12)
     // Recessed blackened inner wall and a polished, rounded lip.
     cyl(end, M.rubber, 1.49, 0.21, 0, 0.16, 0.154, 'x')
     cyl(end, M.brass, 1.577, 0.21, 0, 0.183, 0.037, 'x', 36, 0.183, true)
@@ -114,21 +179,38 @@ function pipe(g) {
 }
 
 function log(g) {
-  const bark = paint(512, 256, (c, w, h) => {
-    c.fillStyle = '#743816'
+  const bark = pixelMap(160, 96, (c, w, h) => {
+    c.fillStyle = '#713514'
     c.fillRect(0, 0, w, h)
-    for (let i = 0; i < 1350; i++) {
-      const x = rng() * w,
-        y = rng() * h,
-        len = 12 + rng() * 116
-      c.strokeStyle = ['#34180ca5', '#c0733dbf', '#59250cae', '#ea9e599a'][i % 4]
-      c.lineWidth = 1 + rng() * 4
-      c.beginPath()
-      for (let j = 0; j <= len; j += 6)
-        c.lineTo(x + j, y + Math.sin((x + j) * 0.047 + y * 0.08) * 3 + rng() * 2)
-      c.stroke()
+    const grain = ['#341327', '#dd813f', '#4b1b12', '#aa531d', '#ffc276', '#230f1e']
+    for (let i = 0; i < 225; i++) {
+      const x = Math.floor(rng() * w)
+      const y = Math.floor(rng() * h)
+      const len = Math.floor(6 + rng() * 47)
+      c.fillStyle = grain[i % grain.length]
+      for (let j = 0; j < len; j++) {
+        const v = y + Math.round(1.5 * Math.sin((x + j) * 0.13 + y * 0.41))
+        c.fillRect((x + j) % w, (v + h) % h, 1, j < len / 2 ? 2 : 1)
+      }
     }
-    speckle(c, w, h, 37)
+    // Small knots interrupt the long furrows along the grain.
+    for (const [x, y] of [
+      [41, 89],
+      [114, 6],
+      [132, 41],
+      [18, 55],
+    ]) {
+      for (let j = -5; j <= 5; j++) {
+        const dx = Math.round(11 * Math.sqrt(1 - (j / 5) ** 2))
+        c.fillStyle = j < 0 ? '#eb9846' : '#451c14'
+        c.fillRect(x - dx, y + j, 2 * dx + 1, 1)
+        if (dx < 6) continue
+        c.fillStyle = '#a74d14'
+        c.fillRect(x - dx + 2, y + j, 2 * dx - 3, 1)
+        c.fillStyle = '#290f17'
+        c.fillRect(x - dx + 6, y + j, 2 * dx - 11, 1)
+      }
+    }
   })
   bark.center.set(0.5, 0.5)
   bark.rotation = half
@@ -170,13 +252,14 @@ function log(g) {
     pos.setZ(i, pos.getZ(i) * scale)
   }
   trunk.computeVertexNormals()
-  mesh(g, trunk, textured(0xffffff, bark, 0.038), 0, 0.275, 0).rotation.z = -half
+  mesh(g, trunk, textured(0xffffff, bark, 0.011), 0, 0.275, 0).rotation.z = -half
   for (const s of [-1, 1]) cyl(g, sawn, s * 1.596, 0.275, 0, 0.229, 0.008, 'x', 32)
 }
 
 function basket(g) {
-  const willow = standard(0xd48b38, 0, 0.66),
-    reed = standard(0xffb54d, 0, 0.63)
+  const willow = standard(0xc86c0e, 0, 0.87),
+    reed = standard(0xffcb48, 0, 0.8),
+    cane = standard(0x7d320e, 0, 0.87)
   const radius = (y) => 0.91 + 0.1 * y
   cyl(g, M.oak, 0, 0.09, 0, 0.934, 0.108, 'y', 48)
   ring(g, M.honey, 0, 0.063, 0, 0.91, 0.063)
@@ -184,7 +267,7 @@ function basket(g) {
     const a = (PI * i) / 16,
       x = Math.cos(a),
       z = Math.sin(a)
-    rod(g, willow, [x * 0.916, 0.063, z * 0.916], [x * 1.085, 1.765, z * 1.085], 0.036, 7)
+    rod(g, cane, [x * 0.916, 0.063, z * 0.916], [x * 1.085, 1.765, z * 1.085], 0.04, 7)
   }
   // The horizontal splints weave around alternate uprights. Flattened
   // cross-sections keep the inside of the basket visible at the mouth.
@@ -204,24 +287,26 @@ function basket(g) {
     band.computeVertexNormals()
     mesh(g, band, row % 2 ? willow : reed, 0, y, 0).rotation.x = half
   }
-  ring(g, M.oak, 0, 1.763, 0, 1.09, 0.087)
-  const tie = new T.TorusGeometry(0.084, 0.013, 4, 12)
+  ring(g, cane, 0, 1.763, 0, 1.075, 0.087)
+  const tie = new T.TorusGeometry(0.084, 0.024, 4, 12)
   for (let i = 0; i < 32; i++) {
     const a = group(g)
     a.rotation.y = (i * PI) / 16
-    mesh(a, tie, reed, 1.087, 1.763, 0).scale.set(0.95, 0.88, 1)
+    const wrap = mesh(a, tie, reed, 1.075, 1.763, 0)
+    wrap.scale.set(0.97, 0.88, 1)
+    wrap.rotation.x = 0.46
   }
 }
 
 function hay(g) {
   const straw = paint(384, 384, (c, w, h) => {
-    c.fillStyle = '#af630b'
+    c.fillStyle = '#ac4308'
     c.fillRect(0, 0, w, h)
-    for (let i = 0; i < 5000; i++) {
+    for (let i = 0; i < 1750; i++) {
       const x = rng() * w,
         y = rng() * h
-      c.strokeStyle = ['#dd8610', '#ffca19', '#fff581', '#91430b', '#eba61a'][i % 5]
-      c.lineWidth = 1 + rng() * 2.4
+      c.strokeStyle = ['#e99011', '#ffd508', '#fff881', '#8c2805', '#ffb309'][i % 5]
+      c.lineWidth = 3 + rng() * 4
       c.beginPath()
       c.moveTo(x, y)
       c.lineTo(x + 34 * rng() - 17, y + 14 * rng() - 7)

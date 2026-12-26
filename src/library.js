@@ -1,4 +1,5 @@
 import './library.css'
+import { icon } from './icons.js'
 import { sound } from './audio.js'
 
 // Keep the bins independent of the tray order and saved part identifiers.
@@ -66,7 +67,7 @@ function openLibrary(panel, entries, choose, thumbnail) {
   root.innerHTML = `
     <div class="lib-heading">
       <h1>${title}</h1>
-      <label><i class="ph-bold ph-magnifying-glass" aria-hidden="true"></i>
+      <label><img src="${icon('search')}" alt="">
         <input type="search" autocomplete="off" aria-label="Search all ${puzzles ? 'puzzles' : 'parts'}"
           placeholder="${puzzles ? 'Title or number' : 'Find a part'}">
       </label>
@@ -78,9 +79,9 @@ function openLibrary(panel, entries, choose, thumbnail) {
       </select>
       <div class="lib-page">
         <div class="lib-steps">
-          <button aria-label="Previous page"><i class="ph-fill ph-caret-left"></i></button>
+          <button aria-label="Previous page"><img src="${icon('prev')}" alt=""></button>
           <span aria-live="polite"></span>
-          <button aria-label="Next page"><i class="ph-fill ph-caret-right"></i></button>
+          <button aria-label="Next page"><img src="${icon('next')}" alt=""></button>
         </div>
         <div class="lib-grid ${puzzles ? 'lib-levels' : 'lib-parts'}"></div>
       </div>
@@ -203,8 +204,8 @@ function openLibrary(panel, entries, choose, thumbnail) {
         button.append(number, item.title)
         if (item.current) button.setAttribute('aria-current', 'true')
         if (item.solved) {
-          const check = document.createElement('i')
-          check.className = 'ph-fill ph-check-circle'
+          const check = document.createElement('img')
+          check.src = icon('solved')
           check.setAttribute('aria-label', 'Solved')
           check.setAttribute('role', 'img')
           button.append(check)
