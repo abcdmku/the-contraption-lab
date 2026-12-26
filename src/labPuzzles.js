@@ -1,0 +1,118 @@
+import { part } from './parts.js'
+
+const p = (type, x, y) => part(type, x, 0, 0, y)
+const shelf = (type, x, y, length) => ({ ...p(type, x, y), length })
+
+const mixers = {
+  title: 'Mix It Up',
+  goal: 'Start both electric mixers.',
+  win: 'power',
+  target: 'mixer',
+  count: 2,
+  fixed: [
+    p('baseball', -6, 14),
+    p('switch', -6, 10.5),
+    p('motor', -10, 10),
+    p('gear', -10, 7),
+    p('switch', -8.5, 7),
+    p('mixer', -4.5, 6.5),
+    shelf('bricks', -6.5, 5.9, 6),
+    p('baseball', 6, 14.75),
+    p('switch', 6, 12),
+    p('outlet', 8, 11.75),
+    p('motor', 10, 11.5),
+    p('pulley', 10, 8.5),
+    p('pulley', 10, 5.5),
+    p('gear', 10, 2),
+    p('switch', 8.5, 2.25),
+    p('outlet', 6.5, 2),
+    shelf('bricks', 6.5, 1.4, 6),
+  ],
+  stock: { outlet: 2, mixer: 1 },
+  solution: [p('outlet', -8, 10), p('outlet', -6.5, 6.5), p('mixer', 4.5, 2)],
+  hint: 'Put an outlet between each left switch and its appliance. Set the second mixer beside the bottom right outlet.',
+}
+
+const lights = {
+  title: 'Lights On',
+  goal: 'Turn on all three lights.',
+  win: 'power',
+  target: 'lamp',
+  count: 3,
+  fixed: [
+    p('basketball', -7.5, 14),
+    p('switch', -7.5, 11.5),
+    p('outlet', -5.5, 11.25),
+    p('lamp', -3.5, 11.25),
+    p('motor', -5.5, 9.25),
+    p('switch', -7, 6),
+    p('outlet', -9, 5.75),
+    p('lamp', -9, 3.75),
+    shelf('plank', -9, 3.45, 2.75),
+    p('switch', 7.5, 10.5),
+    p('outlet', 9.5, 10.25),
+    p('motor', 9.5, 8),
+    p('pulley', 9.5, 4.75),
+    p('switch', 8, 4.5),
+    p('lamp', 4, 4),
+    shelf('girder', 6.25, 3.5, 6.5),
+  ],
+  stock: { gear: 1, basketball: 1, outlet: 1 },
+  solution: [p('gear', -5.5, 6), p('basketball', 7.5, 14), p('outlet', 6, 4)],
+  hint: 'A gear below the left motor can flip the lower switch. Drop a ball on the upper right switch and plug in the lower lamp.',
+}
+
+const candles = {
+  title: 'Burning Bright',
+  goal: 'Light all three candles and the match.',
+  win: 'power',
+  target: 'candle',
+  count: 3,
+  fixed: [
+    p('baseball', -9.5, 14.5),
+    p('flashlight', -9.5, 11.5),
+    p('candle', -6, 10.5),
+    p('match', -5, 10.75),
+    p('candle', -4, 10.5),
+    shelf('girder', -5, 10, 3.25),
+    p('baseball', 2.5, 12),
+    p('magnifier', 5, 7.5),
+    p('candle', 6, 7),
+    shelf('girder', 6, 6.5, 2.25),
+    p('rocket', 7, 8.25),
+  ],
+  stock: { magnifier: 1, flashlight: 1 },
+  solution: [p('magnifier', -7, 11), p('flashlight', 2.5, 8)],
+  hint: 'Put a lens between the left flashlight and wick. Drop the other ball onto a flashlight aimed through the right lens.',
+}
+
+const bombs = {
+  title: 'Short Fuse',
+  goal: 'Set off both remote bombs.',
+  win: 'power',
+  target: 'bomb',
+  count: 2,
+  fixed: [
+    p('soccer', -7.5, 14),
+    p('switch', -7.5, 10.5),
+    p('outlet', -9.5, 10.25),
+    p('motor', -9.5, 8),
+    p('gear', -9.5, 4.75),
+    p('switch', -7.75, 5),
+    p('bomb', -3.5, 4.5),
+    shelf('girder', -5.75, 4, 5.5),
+    p('switch', 8, 12),
+    p('outlet', 10, 11.75),
+    p('motor', 10, 9.5),
+    p('pulley', 7, 9.75),
+    p('switch', 5.25, 6.5),
+    p('outlet', 5, 4.5),
+    p('bomb', 5, 2.5),
+    shelf('bricks', 5, 1.9, 3.5),
+  ],
+  stock: { soccer: 1, outlet: 1, gear: 1 },
+  solution: [p('soccer', 8, 14.5), p('outlet', -5.5, 4.75), p('gear', 7, 6)],
+  hint: 'Plug the left bomb into its switch. On the right, bridge the pulley and switch with a gear. A soccer ball starts the motor.',
+}
+
+export default [mixers, lights, candles, bombs]

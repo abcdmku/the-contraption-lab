@@ -1,0 +1,528 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --edge: clamp(54px, min(7.45vw, 10.2vh), 112px);
+  --footer: clamp(60px, 10vh, 102px);
+  --trim: clamp(6px, 0.85vh, 11px);
+}
+body {
+  margin: 0;
+  background: #0b1221;
+  color: #180e03;
+  font:
+    clamp(20px, 3vh, 36px)/1 'Jersey 10',
+    monospace;
+  user-select: none;
+  overflow: hidden;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+main {
+  display: grid;
+  grid-template-columns: var(--edge) minmax(0, 1fr) calc(var(--edge) * 1.46);
+  grid-template-rows: minmax(0, 1fr) var(--footer);
+  height: 100dvh;
+}
+#world {
+  position: relative;
+  overflow: hidden;
+  background: #7d9fff;
+  background: linear-gradient(165deg, #85aaff, #799afa 74%, #7fa2ff);
+  isolation: isolate;
+}
+#world.aqua {
+  background: linear-gradient(#9ceaff, #8cddfa);
+}
+#board {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: none;
+  position: relative;
+  padding: 0;
+  touch-action: manipulation;
+  border-radius: 4px;
+}
+button img {
+  display: block;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  image-rendering: pixelated;
+}
+button:focus-visible {
+  outline: 3px dotted #002b86;
+  outline-offset: -4px;
+}
+button:hover:not(:disabled) {
+  background-color: #fff9b980;
+}
+button:active:not(:disabled),
+button.on {
+  box-shadow:
+    inset 2px 2px 2px #542508,
+    inset -2px -2px #fffbb2;
+  background-color: #9e370258;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+button i {
+  pointer-events: none;
+}
+.gold {
+  border: 2px solid #261100;
+  border-radius: clamp(7px, 1.3vh, 16px);
+  background: linear-gradient(
+    90deg,
+    #fff493 0%,
+    #ffe300 6%,
+    #fdb505 15%,
+    #ffd214 55%,
+    #ffb006 87%,
+    #ec8802 94%,
+    #a84800 100%
+  );
+  box-shadow:
+    inset 1px 1px #fffdd9,
+    inset 4px 4px #fff06c,
+    inset -2px -2px #5d2003,
+    inset -5px -5px #cb6400,
+    inset 0 -8px #fff000;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--trim);
+  gap: clamp(2px, 0.43vh, 6px);
+  min-height: 0;
+}
+aside button {
+  width: 100%;
+  min-height: 0;
+  flex-shrink: 1;
+}
+#tools > button {
+  height: calc(var(--edge) * 0.84);
+}
+#tools > button img {
+  width: 88%;
+  height: 94%;
+  object-fit: contain;
+}
+#tools #undo,
+#tools #redo {
+  height: calc(var(--edge) * 0.56);
+  font-size: calc(var(--edge) * 0.48);
+  color: #1a4da2;
+  text-shadow:
+    1px 2px 0 #130b00,
+    -1px -1px #ffffdb;
+}
+.spacer {
+  flex: 1;
+  min-height: 0;
+}
+.pair {
+  display: flex;
+  justify-content: space-evenly;
+  width: 100%;
+  min-height: 0;
+  align-items: stretch;
+  flex-shrink: 1;
+}
+.pair button {
+  width: 50%;
+  font-size: calc(var(--edge) * 0.42);
+  line-height: 0.92;
+}
+.pair img {
+  width: 95%;
+  height: 100%;
+  object-fit: contain;
+}
+#tray > .pair {
+  height: calc(var(--edge) * 0.59);
+}
+#workshop {
+  height: calc(var(--edge) * 0.56);
+}
+#workshop img {
+  height: 100%;
+  max-width: 86%;
+  object-fit: contain;
+}
+#shelf {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  background: linear-gradient(90deg, #77c7fb, #97dcff 46%, #7ac8ff);
+  border-radius: 8px;
+  border: 2px solid #321700;
+  padding: 4px;
+  box-shadow:
+    0 2px #fff672,
+    -1px -1px #c87700,
+    inset 3px 3px 2px #284268ad,
+    inset -2px -2px #d8f7ff;
+  overflow: hidden;
+}
+.part {
+  cursor: grab;
+  flex: 0 1 calc(100% / var(--slots));
+  max-height: calc(var(--edge) * 1.3);
+  min-height: 0;
+  flex-direction: column;
+  touch-action: none;
+}
+.part:hover:not(:disabled),
+.part.on {
+  background: #fff779b5;
+}
+.part img {
+  display: block;
+  height: calc(100% - 1em);
+  width: 110%;
+  max-height: calc(var(--edge) * 0.95);
+  object-fit: contain;
+  image-rendering: auto;
+  filter: drop-shadow(1px 2px 0 #15254785);
+}
+.part span {
+  font-size: 0.93em;
+  line-height: 0.95;
+  pointer-events: none;
+  color: #081730;
+}
+#pages {
+  height: calc(var(--edge) * 0.38) !important;
+}
+#pages button {
+  font-size: calc(var(--edge) * 0.33);
+}
+#run {
+  font: clamp(15px, 2.6vh, 28px) 'Lilita One';
+  gap: 3px;
+  color: #1a3303;
+  height: calc(var(--edge) * 0.78);
+  border: 2px solid #341c0b;
+  border-radius: 8px;
+  background: linear-gradient(#befb4e, #85cf26 46%, #4c9d0d);
+  box-shadow:
+    inset 2px 2px #efff9c,
+    inset -3px -3px #295507,
+    0 2px #fff175;
+  text-shadow: 0 1px #e9ff9c;
+}
+#run i {
+  font-size: 1.37em;
+  filter: drop-shadow(1px 1px #dfffaf);
+}
+#run.running {
+  background: linear-gradient(#ff8e56, #fc3624);
+  box-shadow:
+    inset 2px 2px #ffc281,
+    inset -3px -3px #a10808;
+  color: #370500;
+  text-shadow: none;
+}
+#run:hover {
+  filter: brightness(1.09);
+}
+#run:active {
+  box-shadow: inset 2px 2px #452202;
+}
+footer.gold {
+  grid-column: 1/-1;
+  display: flex;
+  padding: var(--trim);
+  background: linear-gradient(#ffef35, #ffaa00 25%, #ffdb00 80%, #f59400);
+}
+footer > button:not(#objective) {
+  font-size: calc(var(--footer) * 0.4);
+  width: calc(var(--edge) * 0.87);
+  color: #f6b700;
+  -webkit-text-stroke: 2px #241200;
+  text-shadow:
+    -2px -2px white,
+    2px 2px #8e3100;
+}
+#objective {
+  flex: 1;
+  cursor: pointer;
+  border: 2px solid #512600;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #fff090, #fffdde 11%, #ffffed 45%, #fffee6 89%, #ffee4e);
+  box-shadow:
+    inset 2px 2px 1px #86511d,
+    inset -2px -2px #fffffa,
+    0 2px #ffffb0;
+  font-size: clamp(22px, 3.8vh, 46px);
+  letter-spacing: 0.02em;
+  padding: 0 6px;
+  text-shadow: 1px 1px #fff89f;
+}
+#goal {
+  position: relative;
+}
+#toast,
+#context {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 13px;
+  text-align: center;
+}
+#toast {
+  padding: 9px 14px;
+  pointer-events: none;
+  background: #fffbca;
+  color: #181103;
+  box-shadow: 3px 3px #15244980;
+  border: 2px solid #361d03;
+  border-radius: 4px;
+  max-width: 94%;
+  width: max-content;
+  line-height: 1.04;
+}
+#context {
+  display: flex;
+  padding: 6px;
+  justify-content: center;
+  align-items: center;
+  max-width: 100%;
+  gap: 2px;
+}
+#context button {
+  font-size: 21px;
+  min-width: 36px;
+  height: 34px;
+}
+#context .name {
+  font-size: 21px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+#context:not([hidden]) + #toast {
+  bottom: 79px;
+}
+dialog.gold {
+  max-width: min(92vw, 660px);
+  padding: 13px;
+  max-height: 91dvh;
+  color: #171006;
+  box-shadow:
+    inset 2px 2px #fff6b9,
+    inset -3px -3px #784000,
+    6px 6px #1119307a;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+dialog::backdrop {
+  background: #17245a6e;
+}
+.paper {
+  border: 2px solid #512600;
+  padding: 18px;
+  background: #fffddf;
+  box-shadow: inset 2px 2px #c37502;
+  border-radius: 5px;
+  text-align: center;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font: clamp(26px, 5.5vh, 58px)/1 'Changa One';
+  color: #ffc825;
+  -webkit-text-stroke: 5px #29160b;
+  paint-order: stroke fill;
+  text-shadow: 2px 4px #871807;
+  margin: 10px 0 18px;
+  transform: skew(-7deg);
+}
+h2 {
+  font-size: 1.38em;
+  font-weight: 400;
+  color: #42300a;
+  padding-bottom: 0.27em;
+}
+p {
+  line-height: 1.08;
+  margin-bottom: 0.65em;
+}
+.choices {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.choices button,
+.paper > button {
+  background: #ffc938;
+  border: 2px solid #45250c;
+  box-shadow:
+    inset 2px 2px #fff79a,
+    inset -2px -2px #ac5d00;
+  min-height: 40px;
+  padding: 6px 14px;
+}
+.choices button:hover,
+.paper > button:hover {
+  background: #ffec85;
+}
+.paper > button {
+  margin: 13px auto 0;
+}
+.puzzles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.puzzles button {
+  font-size: 0.92em;
+  justify-content: flex-start;
+}
+.puzzles span {
+  color: #145109;
+  margin-left: auto;
+}
+.info p {
+  text-align: left;
+}
+#loading {
+  position: fixed;
+  inset: 0;
+  background: #7d9fff;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  color: #fff;
+  text-shadow: 2px 2px #17275b;
+  font-size: 32px;
+}
+#loading div {
+  font: clamp(24px, 5vw, 67px) 'Changa One';
+  color: #ffe214;
+  -webkit-text-stroke: 6px #230e01;
+  paint-order: stroke fill;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-height: 540px), (max-width: 760px) {
+  :root {
+    --trim: 5px;
+    --edge: clamp(40px, 9vh, 60px);
+    --footer: clamp(42px, 10vh, 62px);
+  }
+  .gold {
+    border-radius: 6px;
+  }
+  #run span,
+  #context .name {
+    display: none;
+  }
+  #run i {
+    font-size: 21px;
+  }
+  #shelf {
+    padding: 2px;
+  }
+  .part {
+    font-size: 15px;
+  }
+  #objective {
+    font-size: clamp(17px, 3vw, 24px);
+  }
+  #context {
+    padding: 4px;
+    bottom: 4px;
+  }
+  #context button {
+    font-size: 17px;
+    min-width: 26px;
+    height: 29px;
+  }
+  .paper {
+    padding: 12px;
+  }
+  .puzzles button {
+    padding: 4px;
+    font-size: 18px;
+  }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  :root {
+    --edge: 46px;
+    --footer: 70px;
+  }
+  main {
+    grid-template-columns: 1fr;
+    grid-template-rows: 58px minmax(0, 1fr) 89px var(--footer);
+  }
+  aside {
+    flex-direction: row;
+    align-items: center;
+  }
+  #tools > button,
+  #tools #undo,
+  #tools #redo {
+    height: 100%;
+    width: 10%;
+  }
+  #tools .pair {
+    display: none;
+  }
+  #tray > .pair {
+    width: 12%;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+  }
+  #tray > .pair button {
+    width: 100%;
+    height: 48%;
+  }
+  #tray #pages {
+    height: 100% !important;
+    width: 8%;
+  }
+  #workshop {
+    display: none;
+  }
+  #shelf {
+    flex-direction: row;
+    height: 100%;
+  }
+  .part {
+    height: 100%;
+  }
+  #run {
+    width: 12%;
+    height: 90%;
+  }
+  #toast {
+    font-size: 18px;
+  }
+}

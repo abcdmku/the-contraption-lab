@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#ffbd00" />
+    <title>The Contraption Lab</title>
+  </head>
+  <body>
+    <main>
+      <aside class="gold" id="tools">
+        <button id="menu" title="Game menu and saved machines" data-icon="disk"></button>
+        <button id="hint" title="Puzzle hint (H)" data-icon="bulb"></button>
+        <button id="reset" title="Clear your parts" data-icon="broom"></button>
+        <button id="help" title="How to play (?)" data-icon="question"></button>
+        <button id="select" title="Move parts" data-icon="hand" class="on"></button>
+        <div class="spacer"></div>
+        <button id="undo" title="Undo (Ctrl Z)"><i class="ph-bold ph-arrow-u-up-left"></i></button>
+        <button id="redo" title="Redo (Ctrl Y)"><i class="ph-bold ph-arrow-u-up-right"></i></button>
+        <div class="spacer"></div>
+        <button id="home" title="Reset camera (0)" data-icon="eye"></button>
+        <div class="pair">
+          <button id="zoomout" title="Zoom out">−</button>
+          <button id="zoomin" title="Zoom in">+</button>
+        </div>
+        <button id="sound" title="Toggle sound" data-icon="speaker"></button>
+      </aside>
+      <section id="world">
+        <canvas
+          id="board"
+          aria-label="Three-dimensional machine. Drag pieces here, right-drag to orbit, scroll to zoom."
+        ></canvas>
+        <div id="context" class="gold" hidden></div>
+        <div id="toast" hidden></div>
+      </section>
+      <aside id="tray" class="gold">
+        <div class="pair">
+          <button id="levels" data-icon="flag" title="Choose puzzle"></button>
+          <button id="camera" data-icon="camera" title="Follow a moving part (F)"></button>
+        </div>
+        <button id="workshop" title="Free build" data-icon="hammer"></button>
+        <div id="shelf"></div>
+        <div class="pair" id="pages" hidden>
+          <button id="left" title="Previous parts"><i class="ph-fill ph-caret-left"></i></button>
+          <button id="right" title="More parts"><i class="ph-fill ph-caret-right"></i></button>
+        </div>
+        <button id="run" title="Run machine (Space)">
+          <i class="ph-fill ph-play"></i><span>RUN</span>
+        </button>
+      </aside>
+      <footer class="gold">
+        <button id="prev" title="Previous puzzle"><i class="ph-fill ph-caret-left"></i></button>
+        <button id="objective" title="Choose puzzle"><span id="goal"></span></button>
+        <button id="next" title="Next puzzle"><i class="ph-fill ph-caret-right"></i></button>
+      </footer>
+    </main>
+    <dialog id="panel" class="gold"></dialog>
+    <div
+      id="loading"
+      style="
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        background: #7d9fff;
+        text-align: center;
+      "
+    >
+      <div>The Contraption Lab</div>
+      Assembling parts…
+    </div>
+    <script>
+      window.addEventListener('error', () => {
+        const load = document.getElementById('loading')
+        if (load)
+          load.textContent = 'The lab could not start. Check that WebGL 2 is enabled and reload the game.'
+      })
+    </script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
