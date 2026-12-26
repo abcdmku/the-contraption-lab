@@ -2,7 +2,7 @@
 import { definitions, keys } from './packs/registry.js'
 export const parts = {
   spring: ['Spring', 2.1, 0.74, 1.85, 'Launches anything that lands on the plate.'],
-  ramp: ['Ramp', 3.6, 1.64, 1.65, 'A downhill track. Rotate to change direction.'],
+  ramp: ['Ramp', 3.6, 1.64, 1.65, 'Flip to reverse the slope. Rotate to change the incline.'],
   fan: ['Fan', 1.12, 2.42, 2, 'Blows light objects in the direction of the blades.'],
   crate: ['Crate', 1.5, 1.5, 1.5, 'A solid wooden box. Stack parts on top.'],
   domino: ['Domino', 0.34, 1.8, 0.92, 'Tip one into another to start a chain.'],

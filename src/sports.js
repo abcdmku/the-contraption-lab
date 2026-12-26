@@ -38,12 +38,35 @@ function tint(color, level) {
   )
 }
 
+// The ball row in the reference has a stepped lower-left shadow and a small
+// bright glint at upper right. Shade the surface normal in camera space so
+// the glint stays put as the artwork rolls through it. Retain the scene light
+// for shadows from the machine, especially when orbiting the board.
+function finish(map, roughness, options) {
+  const material = standard(0xffffff, 0, roughness, { map, ...options })
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+        float sun = dot(normal, normalize(vec3(.34, .48, .81)));
+        float paint = .18 + .32 * step(.02, sun) + .4 * step(.27, sun) + .28 * step(.79, sun);
+        vec3 pigment = diffuseColor.rgb * paint;
+        float gloss = 1. - smoothstep(.38, .68, roughness);
+        float sparkle = .11 * step(.969, sun) + .78 * step(.991, sun);
+        outgoingLight = mix(outgoingLight, pigment, .76) + vec3(gloss * sparkle);
+        #include <opaque_fragment>
+      `,
+    )
+  }
+  return material
+}
+
 function bowling(g) {
   const radius = 0.56
   const sockets = [
-    [V(-0.27, 0.49, 0.83).normalize(), 0.139],
-    [V(0.13, 0.62, 0.78).normalize(), 0.139],
-    [V(0.17, 0.155, 0.97).normalize(), 0.165],
+    [V(-0.25, 0.62, 0.74).normalize(), 0.137],
+    [V(0.64, 0.39, 0.66).normalize(), 0.137],
+    [V(0.4, 0.1, 0.91).normalize(), 0.153],
   ]
   const cutoffs = sockets.map(([n, r]) => ({
     n,
@@ -52,7 +75,7 @@ function bowling(g) {
   }))
   // Chips of dark jade and lime are set in the green lacquer. Use 3D
   // cells so the flecks don't narrow into pinstripes at the sphere's poles.
-  const chips = [0x00631d, 0x008315, 0x00ac0b, 0x00ce0f, 0x00ce0f, 0x12e910, 0x50fb12]
+  const chips = [0x004600, 0x006409, 0x009108, 0x009608, 0x009608, 0x00e500, 0x54ff54]
   function grain(x, y, z, size) {
     const t =
       Math.sin(Math.floor(x * size) * 7.1 + Math.floor(y * size) * 13.5 + Math.floor(z * size) * 21.7) *
@@ -65,10 +88,10 @@ function bowling(g) {
       if (depth > hole) return null
       if (depth > lip) return y < n.y ? 0x79ff40 : 0x005113
     }
-    const tone = 0.72 * grain(x, y, z, 7) + 0.28 * grain(x, y, z, 21)
+    const tone = 0.64 * grain(x, y, z, 12) + 0.36 * grain(x, y, z, 21)
     return chips[Math.floor(tone * chips.length)]
   })
-  const shell = standard(0xffffff, 0, 0.26, { map, alphaTest: 0.45 })
+  const shell = finish(map, 0.29, { alphaTest: 0.45 })
   orb(g, shell, 0, 0, 0, radius)
   const inner = standard(0x010811, 0, 0.92, { side: T.BackSide })
   const lip = standard(0x00230d, 0, 0.52)
@@ -83,19 +106,18 @@ function bowling(g) {
 
 function basketball(g) {
   const map = skin((x, y, z, theta, phi) => {
-    const channel = Math.min(Math.abs(y), Math.abs(x), Math.abs(Math.abs(x) - 0.43 - 0.59 * y * y))
-    if (channel < 0.045) return 0x2f0c0a
-    if (channel < 0.071) return 0xd94a03
-    if (channel < 0.093) return 0xffe151
+    const channel = Math.min(Math.abs(y), Math.abs(x), Math.abs(Math.abs(x) - 0.52 - 0.4 * y * y))
+    if (channel < 0.036) return 0x61280b
+    if (channel < 0.068) return 0x9c642e
+    if (channel < 0.091) return 0xffce3e
     // Stagger the little rubber pebbles in adjacent rows.
     const row = 19 * theta
     const columns = Math.max(1, Math.round(119 * Math.sin((Math.floor(row) + 0.5) / 19)))
     const col = (phi * columns) / (2 * PI) + (Math.floor(row) % 2) * 0.5
     const edge = Math.hypot((row % 1) - 0.5, (col % 1) - 0.5)
-    return edge < 0.28 ? 0xffcb27 : edge < 0.52 ? 0xffac03 : 0xf88b00
+    return edge < 0.28 ? 0xf7ba0e : edge < 0.52 ? 0xefab00 : 0xe26d00
   })
-  const leather = standard(0xffffff, 0, 0.53, { map })
-  orb(g, leather, 0, 0, 0, 0.53).rotation.set(-0.15, 0.12, -0.38)
+  orb(g, finish(map, 0.39), 0, 0, 0, 0.53).rotation.set(-0.1, 1.05, -0.08)
 }
 
 // Project a truncated icosahedron onto the sphere. The two nearest face
@@ -140,23 +162,29 @@ function soccer(g) {
       } else if (score > second) second = score
     }
     const gap = first - second
-    if (panel < 12 || gap < 0.008) return 0x01030a
-    return gap < 0.017 ? 0xb2bbd4 : 0xfffef6
+    if (panel < 12 || gap < 0.009) return 0x01030a
+    return gap < 0.026 ? 0x83868c : 0xfffef6
   })
-  const material = new T.MeshPhysicalMaterial({ map, roughness: 0.81, specularIntensity: 0.025 })
-  orb(g, material, 0, 0, 0, 0.51).rotation.set(0.27, -0.12, 0.22)
+  orb(g, finish(map, 0.83), 0, 0, 0, 0.51).rotation.set(-0.1, -0.45, -0.26)
 }
 
 function beach(g) {
-  const colors = [0x075bfa, 0xff1708, 0xffec00, 0xfffdf0]
+  const red = 0xd20010,
+    blue = 0x0014ef,
+    gold = 0xffed00,
+    white = 0xfffdf0
+  const colors = [white, red, blue, red, gold, white, red, gold]
   const map = skin((x, y, z, theta, phi) => {
-    if (Math.abs(y) > 0.937) return 0xfff8d8
-    const stripe = (phi * 4) / PI
-    return tint(colors[Math.floor(stripe) % 4], Math.abs(stripe - Math.round(stripe)) < 0.024 ? 0.64 : 1)
+    if (Math.abs(y) > 0.974) return 0xfff8d8
+    const stripe = (phi * colors.length) / PI
+    return tint(
+      colors[Math.floor(stripe) % colors.length],
+      Math.abs(stripe - Math.round(stripe)) < 0.024 ? 0.64 : 1,
+    )
   })
   const ball = group(g)
-  ball.rotation.set(0.52, -0.18, -0.66)
-  orb(ball, standard(0xffffff, 0, 0.3, { map }), 0, 0, 0, 0.47)
+  ball.rotation.set(0.19, 0.16, -0.79)
+  orb(ball, finish(map, 0.56), 0, 0, 0, 0.47)
   cyl(ball, M.white, 0, 0.469, 0, 0.046, 0.012)
 }
 
@@ -165,12 +193,12 @@ function eight(g) {
   // stay open at board scale, independent of the user's installed fonts.
   const map = skin((x, y) => {
     const distance = x * x + y * y
-    if (distance > 0.36) return 0x050719
-    if (distance > 0.32) return 0x9faac7
+    if (distance > 0.295) return 0x010410
+    if (distance > 0.247) return 0x83868c
     const u = Math.abs(x),
       v = Math.abs(y)
-    const hole = u < 0.112 && Math.abs(v - 0.193) < 0.103
-    const ink = u < 0.276 && v < 0.448 && u + v < 0.632 && u - v < 0.215
+    const hole = u < 0.104 && Math.abs(v - 0.161) < 0.093
+    const ink = u < 0.247 && v < 0.381 && u + v < 0.564 && u - v < 0.185
     return ink && !hole ? 0x020514 : 0xfffef2
   })
   // Keep the black ink and its two tiny openings distinct when the light
@@ -178,7 +206,7 @@ function eight(g) {
   map.minFilter = T.NearestFilter
   map.generateMipmaps = false
   const resin = new T.MeshPhysicalMaterial({ map, roughness: 0.45, specularIntensity: 0.036 })
-  orb(g, resin, 0, 0, 0, 0.36).rotation.set(-0.2, 0.04, 0.05)
+  orb(g, resin, 0, 0, 0, 0.36).rotation.set(-0.32, 0.27, 0.19)
 }
 
 // A single closed seam wraps both lobes of a baseball or a tennis ball.
@@ -224,12 +252,14 @@ function stitched(g, baseball) {
 
 function marble(g) {
   const map = skin((x, y, z) => {
-    const ribbon = y - 0.215 * Math.sin(2.1 * x + 3 * z)
-    if (Math.abs(ribbon) < 0.2) return 0x15149c
-    if (Math.abs(ribbon) < 0.333) return ribbon < 0 ? 0x00b9ff : 0xdd00cb
-    return Math.abs(ribbon) < 0.51 ? 0xbbfeff : 0xfffeff
+    const ribbon = y + 0.16 * z
+    if (ribbon > 0.15) return ribbon > 0.8 ? 0x8ac6fd : 0xfffeff
+    if (ribbon > -0.1) return 0x050512
+    if (ribbon > -0.23) return 0x520094
+    if (ribbon > -0.4) return 0xa41fff
+    return ribbon < -0.57 ? 0x8ac6fd : 0xfffeff
   })
-  orb(g, standard(0xffffff, 0, 0.23, { map }), 0, 0, 0, 0.29).rotation.z = -0.26
+  orb(g, finish(map, 0.3), 0, 0, 0, 0.29).rotation.z = -0.33
 }
 
 function golf(g) {
@@ -257,8 +287,8 @@ function superball(g) {
 }
 
 function rainbow(g) {
-  const colors = [0xff0016, 0xffed00, 0x05ff68, 0xff00db, 0x3034ff, 0x00faff, 0xff8e02]
-  const rows = 13
+  const colors = [0xd20010, 0xf2f200, 0x00ff00, 0xa41fff, 0x5151f2, 0x5cceb9, 0xf3b200, 0x799eff, 0x8081f9]
+  const rows = 19
   const map = skin((x, y, z, theta, phi) => {
     const row = (theta * rows) / PI
     const j = Math.floor(row)
@@ -269,11 +299,11 @@ function rainbow(g) {
     const seed = Math.abs(Math.sin(i * 35.7 + j * 17.3) * 23567.8)
     const dx = col - i - 0.5 + 0.08 * Math.sin(seed)
     const dy = row - j - 0.5 + 0.08 * Math.cos(seed)
-    if (Math.abs(dx) + Math.abs(dy) > 0.71) return 0x0e29bd
+    if (Math.abs(dx) + Math.abs(dy) > 0.71) return 0x0000ef
     if (dx < -0.19 && dy < -0.19) return 0xecfbff
     return colors[Math.floor(seed) % colors.length]
   })
-  orb(g, standard(0xffffff, 0, 0.4, { map }), 0, 0, 0, 0.455).rotation.z = 0.4
+  orb(g, finish(map, 0.63), 0, 0, 0, 0.455).rotation.z = 0.4
 }
 
 const models = {

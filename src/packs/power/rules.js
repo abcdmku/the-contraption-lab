@@ -1,13 +1,12 @@
+import R from '@dimforge/rapier3d-compat'
+import { facing } from '../../orientation.js'
+
 // These distances also drive the leads drawn while arranging a machine.
 const sources = new Set(['battery', 'solar', 'dynamo', 'relay', 'outlet'])
 const sinks = new Set(['outlet', 'striker', 'relay'])
 // In the editor, an outlet is the only wired part outside this pack.
 const midY = (p) =>
   p.body ? p.body.translation().y : p.y + (p.type === 'outlet' ? 1.35 : definitions[p.type].part[2]) / 2
-function radius(n) {
-  const shape = n.body.collider(0).shape
-  return shape.radius ?? Math.min(shape.halfExtents.x, shape.halfExtents.y)
-}
 export function canPower(a, b) {
   return sources.has(a) && sinks.has(b) && !(a === 'outlet' && b === 'outlet')
 }
@@ -46,16 +45,68 @@ function powered(n, sim) {
   n.inputs ??= n.powerInputs ?? sim.nodes.filter((m) => connected(m, n))
   return n.inputs.some((m) => m.active && !m.spent && sim.time - (m.activatedAt || 0) > 0.15)
 }
-function illuminated(panel, source) {
-  if (!source.active || source.spent) return false
-  const dx = panel.x - source.x,
-    dy = midY(panel) - midY(source)
-  if (source.type === 'lamp' || source.type === 'candle') return Math.hypot(dx, dy) <= 3.65
-  if (source.type === 'flashlight') {
-    const along = dx * source.c + dy * source.s
-    return along > 0.8 && along <= 5 && Math.abs(dy * source.c - dx * source.s) <= 0.86
+function hitsGenerator(generator, mover, dt) {
+  if (mover.spent || !mover.body.isEnabled() || mover.body.isSleeping()) return false
+  const body = mover.body,
+    v = body.linvel(),
+    spin = Math.abs(body.angvel().z)
+  // A conservative tip speed even for the longest moving arm (a seesaw).
+  // The actual contact velocity below decides whether the generator trips.
+  const maxSpeed = Math.hypot(v.x, v.y) + 2.5 * spin
+  if (maxSpeed < 1.25) return false
+  const housing = generator.body.collider(0)
+  for (let i = 0; i < body.numColliders(); i++) {
+    const shape = body.collider(i)
+    if (shape.isSensor() || !shape.isEnabled()) continue
+    const hit = housing.contactCollider(shape, maxSpeed * dt + 0.02)
+    if (!hit) continue
+    const at = body.velocityAtPoint(hit.point2)
+    const closing = -at.x * hit.normal1.x - at.y * hit.normal1.y
+    if (closing >= 1.25 && hit.distance <= closing * dt + 0.02) return true
   }
   return false
+}
+
+// Sweep the rubber pad to the end of its stroke. A wall or an intervening
+// object stops it, independent of the order parts were placed in the editor.
+const pad = new R.Cuboid(0.11, 0.53, 0.43)
+const ramMass = 7,
+  ramSpeed = 9.4,
+  restitution = 0.25
+function strike(n, sim) {
+  const axis = { x: facing(n) * n.c, y: facing(n) * n.s, z: 0 }
+  const start = { x: n.x + 0.87 * axis.x, y: midY(n) + 0.87 * axis.y, z: 0 }
+  const hit = sim.world.castShape(
+    start,
+    n.body.rotation(),
+    axis,
+    pad,
+    0,
+    0.9,
+    true,
+    R.QueryFilterFlags.EXCLUDE_SENSORS,
+    undefined,
+    undefined,
+    n.body,
+  )
+  const body = hit?.collider.parent()
+  if (!body?.isDynamic()) return
+  const point = hit.witness1,
+    v = body.velocityAtPoint(point),
+    com = body.worldCom()
+  const x = -hit.normal1.x,
+    y = -hit.normal1.y
+  const approach = x * axis.x + y * axis.y
+  const closing = ramSpeed * approach - (v.x * x + v.y * y)
+  if (approach <= 0 || closing <= 0) return
+  // A driven ram with finite effective mass. Off-center impacts spend part of
+  // the impulse on spin and leave tangential velocity intact.
+  const arm = (point.x - com.x) * y - (point.y - com.y) * x
+  const invMass = 1 / ramMass + body.invMass() + arm * arm * body.effectiveWorldInvInertia().m33
+  const impulse = ((1 + restitution) * closing) / invMass
+  body.applyImpulseAtPoint({ x: impulse * x, y: impulse * y, z: 0 }, point, true)
+  n.pulse = sim.time
+  sim.sound('knock')
 }
 
 export const definitions = {
@@ -82,7 +133,7 @@ export const definitions = {
     ],
     step(n, sim, dt) {
       if (!n.active) {
-        const light = sim.nodes.some((m) => illuminated(n, m))
+        const light = n.illuminatedAt === sim.time
         n.charge = Math.min(1, Math.max(0, (n.charge || 0) + (light ? dt * 2.5 : -dt)))
         if (n.charge >= 1) energize(n, sim, 'spark')
       }
@@ -102,18 +153,7 @@ export const definitions = {
         const driven = sim.nodes.some(
           (m) => m.type === 'gear' && m.active && Math.hypot(m.x - n.x, midY(m) - midY(n)) <= 2.35,
         )
-        const impact = sim.loose.some((m) => {
-          if (m.spent) return false
-          const pos = m.body.translation(),
-            v = m.body.linvel(),
-            speed = Math.hypot(v.x, v.y)
-          if (speed < 1.25) return false
-          const dx = pos.x - n.x,
-            dy = pos.y - midY(n)
-          const x = Math.max(0, Math.abs(dx * n.c + dy * n.s) - 0.95)
-          const y = Math.max(0, Math.abs(dy * n.c - dx * n.s) - 0.725)
-          return Math.hypot(x, y) <= radius(m) + speed * dt + 0.02
-        })
+        const impact = sim.loose.some((m) => hitsGenerator(n, m, dt))
         if (driven || impact) energize(n, sim, 'motor')
       }
       transmit(n, sim)
@@ -147,23 +187,7 @@ export const definitions = {
     step(n, sim) {
       if (!n.active && powered(n, sim)) energize(n, sim, 'switch')
       if (!n.active || sim.time - n.pulse < 0.42) return
-      for (const m of sim.loose) {
-        if (m.spent || m.type === 'seesaw') continue
-        const pos = m.body.translation(),
-          dx = pos.x - n.x,
-          dy = pos.y - midY(n)
-        const r = radius(m)
-        const gap = dx * n.c + dy * n.s - 1 - r
-        if (gap < -0.1 || gap > 0.9 || Math.abs(dy * n.c - dx * n.s) > 0.42 + r * 0.6) continue
-        // A spring-return, impulse-driven plunger transfers motion along its own axis.
-        const v = m.body.linvel(),
-          delta = 11 - (v.x * n.c + v.y * n.s)
-        if (delta <= 0) continue
-        m.body.applyImpulse({ x: delta * m.body.mass() * n.c, y: delta * m.body.mass() * n.s, z: 0 }, true)
-        n.pulse = sim.time
-        sim.sound('knock')
-        break
-      }
+      strike(n, sim)
     },
   },
 }

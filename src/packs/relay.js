@@ -57,7 +57,7 @@ const twins = {
     rail('plank', 0, 5.25, 14.25),
   ],
   stock: { magnifier: 2 },
-  solution: [p('magnifier', -7.5, 7.75), p('magnifier', 7.5, 8, 180)],
+  solution: [p('magnifier', -7.5, 7.75), { ...p('magnifier', 7.5, 8), flipped: true }],
 }
 
 const skybell = {
@@ -157,8 +157,8 @@ const bankShot = {
     p('pulley', -8.75, 6),
     p('switch', -10, 5),
     p('bomb', -6, 4),
-    p('ball', -4.75, 5),
-    rail('plank', -4.75, 4.78, 1.25),
+    p('ball', -3.75, 5),
+    rail('plank', -3.75, 4.78, 1.25),
     rail('girder', -8, 3.56, 5.5),
     rail('bricks', -8, 9.94, 6),
     p('bucket', 9.5, 4.5),

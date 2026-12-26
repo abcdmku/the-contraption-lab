@@ -1,3 +1,6 @@
+import { facing } from './orientation.js'
+import { inJet } from './airflow.js'
+
 // Cancel length scaling above the rotation, keeping the drum circular even
 // as its axle moves with the end of an adjustable conveyor.
 export function fitBelt(anim, length = 3.4) {
@@ -9,19 +12,23 @@ export function fitBelt(anim, length = 3.4) {
 function beltMotion(n, a, time) {
   // Adjustable belts stretch the model along X. Compensate so their surface
   // travels at the same world-space speed as a ball on the belt.
-  const travel = 4.75 * time
+  const direction = n.driveSign ?? 1
+  const travel = direction * 4.75 * (n.strength ?? 1) * time
   const distance = (travel * 3.4) / (n.length || 3.4)
   a.roller1.rotation.z = a['roller-1'].rotation.z = -travel / 0.176
   for (let i = 0; i < 4; i++) {
     const tread = a['tread' + i]
-    const x = ((distance + (i + 0.5) * 0.75) % 3) - 1.5
+    const phase = distance + (i + 0.5) * 0.75
+    const x = phase - 3 * Math.floor(phase / 3) - 1.5
     tread.position.x = x
     // Foreshorten each section into an end roller before it wraps around.
-    tread.scale.x = Math.max(0.001, Math.min(1, (1.5 - Math.abs(x)) / 0.33))
+    // Each tread carries a painted arrow pointing along the drive.
+    tread.scale.x = direction * Math.max(0.001, Math.min(1, (1.5 - Math.abs(x)) / 0.33))
   }
 }
 
-function fanMotion(a, time) {
+function fanMotion(a, time, n, sim) {
+  const origin = n.body.translation()
   a.blades.rotation.z = -time * 17
   for (let i = 0; i < 6; i++) {
     const gust = a['gust' + i]
@@ -31,19 +38,27 @@ function fanMotion(a, time) {
     gust.visible = width > 0.05
     gust.position.x = 0.68 + u * 4.9
     gust.position.y = 1.47 + lane * (0.52 + 0.39 * u) + 0.08 * Math.sin(i + time * 7)
+    if (sim && gust.visible) {
+      const x = facing(n) * (gust.position.x + 0.56 * width)
+      const y = gust.position.y - 1.21
+      gust.visible = inJet(sim, n, null, {
+        x: origin.x + x * n.c - y * n.s,
+        y: origin.y + x * n.s + y * n.c,
+      })
+    }
     gust.rotation.z = lane * 0.08
     gust.scale.set(width, 0.5 + 0.7 * width, 1)
   }
 }
 
-export function workshopMotion(n, anim, time, obj) {
+export function workshopMotion(n, anim, time, obj, sim) {
   const dt = time - n.pulse
   switch (n.type) {
     case 'belt':
       if (!n.wired || n.active) beltMotion(n, anim, time - (n.activatedAt ?? 0))
       break
     case 'fan':
-      if (!n.wired || n.active) fanMotion(anim, time - (n.activatedAt ?? 0))
+      if (!n.wired || n.active) fanMotion(anim, (time - (n.activatedAt ?? 0)) * (n.strength ?? 1), n, sim)
       break
     case 'spring': {
       // The collision fires the spring at maximum compression. The platform

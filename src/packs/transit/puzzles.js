@@ -103,13 +103,13 @@ const freight = {
     p('gate', -5, 9),
     p('button', -8, 12),
     span('plank', -8, 11.78, 2.25),
-    road(7, 1, 4.5),
+    road(5, 1, 4.5),
     p('hay', -6, 1),
     p('hay', -4.4, 1),
     p('hay', -5.2, 2.35),
   ],
   stock: { bucket: 1, baseball: 1, fan: 1 },
-  solution: [p('baseball', -8, 14), p('bucket', 7, 1)],
+  solution: [p('baseball', -8, 14), p('bucket', 5, 1)],
   hint: 'Open the gate with the baseball. The truck pushes hard, so put the bucket well beyond the end of the road on the low platform.',
 }
 const relay = {

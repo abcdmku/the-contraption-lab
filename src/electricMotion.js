@@ -1,31 +1,17 @@
 import { setJackHeight } from './mechanical.js'
-import { size } from './parts.js'
+import { facing } from './orientation.js'
 
 // Drive from simulated time so half-speed runs and replays stay synchronized.
 const spin = (seconds) => seconds - (1 - Math.exp(-10 * seconds)) / 10
 const click = (seconds) => 1 - Math.exp(-23 * seconds) * Math.cos(22 * seconds)
 
-function wheelAngle(n, time, linked, sim) {
+function wheelAngle(n, age, linked, sim) {
+  // The drive and rope provide world-space rotation. A mirrored parent
+  // reverses the sense of the child wheel's local rotation.
+  const sign = facing(n)
+  if (!n.active) return linked ? sign * sim.rig.wheelAngle(n) : 0
   const radius = n.type === 'gear' ? 0.66 : 0.35
-  if (n.active) {
-    return ((n.driveSign ?? 1) * 2.9 * spin(time - (n.activatedAt ?? 0))) / radius
-  }
-  if (!linked) return 0
-  // The first free span measures how much cable passed over each guide.
-  // A stationary suspended load must leave the wheels at rest.
-  for (const path of sim?.level?.links || []) {
-    if (!path.some((index) => sim.nodes[index] === n)) continue
-    const first = sim.nodes[path[0]],
-      next = sim.nodes[path[1]]
-    const x = first.x - next.x
-    const y = first.y + size(first.type)[1] / 2 - next.y - size(next.type)[1] / 2
-    const a = first.body.translation(),
-      b = next.body.translation()
-    const travel = Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(x, y)
-    const last = sim.nodes[path.at(-1)]
-    return (travel * (last.x < first.x ? -1 : 1)) / radius
-  }
-  return (2.9 * time) / radius
+  return (sign * (n.driveSign ?? sign) * 2.9 * spin(age)) / radius
 }
 
 export function electricMotion(n, anim, time, obj, linked, sim) {
@@ -61,7 +47,7 @@ export function electricMotion(n, anim, time, obj, linked, sim) {
     }
     case 'pulley':
     case 'gear':
-      anim.wheel.rotation.z = wheelAngle(n, time, linked, sim)
+      anim.wheel.rotation.z = wheelAngle(n, age, linked, sim)
       break
     case 'jack':
       setJackHeight(obj, n.extension || 0)

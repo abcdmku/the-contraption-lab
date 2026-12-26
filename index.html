@@ -34,14 +34,23 @@
         <div id="toast" hidden></div>
       </section>
       <aside id="tray" class="gold">
-        <div class="pair">
+        <div
+          id="tray-grip"
+          role="separator"
+          aria-label="Resize parts tray"
+          aria-controls="shelf"
+          tabindex="0"
+          title="Drag to resize the parts tray. Double-click to reset."
+        ></div>
+        <div id="tray-tools">
           <button id="levels" data-icon="flag" title="Choose puzzle"></button>
           <button id="camera" data-icon="camera" title="Follow a moving part (F)"></button>
+          <button id="workshop" title="Free build" data-icon="hammer"></button>
         </div>
-        <button id="workshop" title="Free build" data-icon="hammer"></button>
         <div id="shelf"></div>
         <div class="pair" id="pages" hidden>
           <button id="left" title="Previous parts" data-icon="prev"></button>
+          <span id="page-number"></span>
           <button id="right" title="More parts" data-icon="next"></button>
         </div>
         <button id="run" title="Run machine (Space)">

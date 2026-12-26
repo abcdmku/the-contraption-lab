@@ -1,7 +1,11 @@
+import R from '@dimforge/rapier3d-compat'
 import { size, dynamic, rad } from './parts.js'
 import { gearsMesh, leads, outputKind, packWire } from './connections.js'
+import { facing } from './orientation.js'
+import { tips, burnTime, sprayHeight } from './packs/ignition/rules.js'
 const switches = new Set(['switch', 'flashlight', 'match'])
-const fuses = new Set(['candle', 'match', 'rocket', 'bomb'])
+const fuses = new Set(['candle', 'match', 'rocket', 'bomb', 'oilLamp', 'sparkler', 'remoteBomb'])
+const flames = new Set(['match', 'candle', 'flint', 'oilLamp', 'sparkler'])
 const delays = { wire: 0.13, belt: 0.26, light: 0.17, fire: 0.31 }
 const cues = {
   switch: 'switch',
@@ -25,9 +29,11 @@ function frame(item, index) {
   const angle = rad(item.angle || 0)
   const c = Math.cos(angle),
     s = Math.sin(angle)
-  const x = item.x,
+  const sign = facing(item),
+    x = item.x,
     y = item.y + h / 2
   function point(u, v) {
+    u *= sign
     return { x: x + c * u - s * (v - h / 2), y: y + s * u + c * (v - h / 2) }
   }
   const type = item.type
@@ -35,47 +41,83 @@ function frame(item, index) {
   if (type === 'rocket') wick = point(0, 0.16)
   if (type === 'candle') wick = point(0, 1.4)
   if (type === 'match') wick = point(0, 1.19)
-  if (type === 'bomb') wick = point(0.43, 1.12)
-  return { x, y, w, h, s, c, point, type, index, wick }
+  if (type === 'bomb') wick = point(0.448, 1.086)
+  if (tips[type]) wick = point(...tips[type])
+  const lens = type === 'magnifier' ? point(0, 1) : null
+  const receiver = type === 'solar' ? point(0, 0.973) : lens || wick
+  const emitter =
+    type === 'lamp' ? point(0, 1.12) : type === 'flashlight' ? point(0.75, 0.365) : lens || wick
+  return { x, y, w, h, s, c, sign, point, type, index, wick, receiver, emitter }
 }
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
 function link(a, b) {
-  if (b.type === 'magnifier') {
-    const lens = b.point(0, 1)
-    if (a.type === 'lamp' && distance(lens, a.point(0, 1.12)) <= 2.7) return 'light'
+  if (b.type === 'magnifier' || b.type === 'solar') {
+    const panel = b.type === 'solar'
+    if (
+      a.type === 'lamp' ||
+      a.type === 'oilLamp' ||
+      (panel && (a.type === 'candle' || a.type === 'sparkler'))
+    ) {
+      if (distance(b.receiver, a.emitter) <= (panel ? 3.65 : 2.7)) return 'light'
+    }
     if (a.type === 'flashlight') {
-      const dx = lens.x - a.x,
-        dy = lens.y - a.y
-      const along = dx * a.c + dy * a.s
-      const across = dy * a.c - dx * a.s
-      if (along > 0.74 && along < 3.25 && Math.abs(across) < 0.64) return 'light'
+      const dx = b.receiver.x - a.x,
+        dy = b.receiver.y - a.y
+      const along = a.sign * (dx * a.c + dy * a.s)
+      const across = Math.abs(dy * a.c - dx * a.s)
+      // Project the panel's rectangular face onto the axes of the beam. A
+      // circular lens has the same aperture regardless of its rotation.
+      const c = Math.abs(b.c * a.c + b.s * a.s),
+        s = Math.abs(b.s * a.c - b.c * a.s)
+      const reach = along - (panel ? 0.95 * c + 0.47 * s : 0.22)
+      const halfWidth = panel ? 0.95 * s + 0.47 * c : 0.19
+      const beam = 0.27 + 0.176 * Math.max(0, reach - 0.75)
+      if (along > 0.75 && reach <= 3.03 && across <= beam + halfWidth) return 'light'
     }
   }
-  if (b.wick) {
+  if (b.wick && b.type !== 'flint') {
     if (a.type === 'magnifier' && distance(a.point(1.075, 1), b.wick) < 0.7) return 'light'
-    if ((a.type === 'match' || a.type === 'candle') && distance(a.wick, b.wick) <= 1.38) return 'fire'
+    if (flames.has(a.type) && distance(a.wick, b.wick) <= 1.38) return 'fire'
+    if (a.type === 'sparkler') {
+      const dx = b.wick.x - a.wick.x,
+        dy = b.wick.y - a.wick.y
+      const height = dy * a.c - dx * a.s
+      const width = Math.abs(dx * a.c + dy * a.s)
+      if (height > 0 && height <= sprayHeight && width < 0.2 + height * 0.31) return 'fire'
+    }
   }
 }
 
 function components(items) {
   return items
     .map((item, i) =>
-      switches.has(item.type) || fuses.has(item.type) || item.type === 'lamp' || item.type === 'magnifier'
+      switches.has(item.type) ||
+      fuses.has(item.type) ||
+      item.type === 'flint' ||
+      item.type === 'lamp' ||
+      item.type === 'magnifier' ||
+      item.type === 'solar'
         ? frame(item, i)
         : null,
     )
     .filter(Boolean)
 }
 
-function opticalLinks(devices) {
+function opticalLinks(devices, simulate = false) {
   const edges = []
   for (const a of devices)
     for (const b of devices) {
       if (a === b) continue
       const kind = link(a, b)
-      if (kind) edges.push({ from: a.index, to: b.index, kind })
+      if (!kind) continue
+      const edge = { from: a.index, to: b.index, kind }
+      if (simulate && (kind === 'light' || tips[a.type] || tips[b.type])) {
+        const { x, y } = a.emitter
+        edge.ray = new R.Ray({ x, y, z: 0 }, { x: b.receiver.x - x, y: b.receiver.y - y, z: 0 })
+      }
+      edges.push(edge)
     }
   return edges
 }
@@ -97,7 +139,7 @@ export function prepareCircuits(nodes, plan = emptyPlan) {
   const devices = components(nodes)
   const sensors = devices.filter((d) => switches.has(d.type))
   const bombs = devices.filter((d) => d.type === 'bomb')
-  const edges = opticalLinks(devices)
+  const edges = opticalLinks(devices, true)
   for (const n of nodes) {
     n.powerInputs = []
     n.powerOutputs = []
@@ -141,7 +183,7 @@ function touches(sensor, housing, mover, reach) {
   return false
 }
 
-export function power(nodes, time, sound = () => {}, plan = emptyPlan) {
+export function power(nodes, time, sound = () => {}, plan = emptyPlan, world) {
   const cached = circuits.get(nodes)
   if (cached?.count !== nodes.length || cached.plan !== plan) prepareCircuits(nodes, plan)
   const { sensors, bombs, movers, edges } = circuits.get(nodes)
@@ -162,13 +204,32 @@ export function power(nodes, time, sound = () => {}, plan = emptyPlan) {
       }
     }
   }
-  for (const { from, to, kind, mesh } of edges) {
+  for (const { from, to, kind, mesh, ray } of edges) {
     const a = nodes[from],
       b = nodes[to]
     if (!a.active || a.spent || b.active || b.spent || time - (a.activatedAt || 0) < delays[kind]) continue
+    if (burnTime[a.type] && time - a.activatedAt > burnTime[a.type]) continue
+    if (ray && world) {
+      // Cast only as far as the receiving lens, wick or solar cells. A
+      // moving blocker can drop out of the beam on the very next tick.
+      const hit = world.castRay(
+        ray,
+        1,
+        true,
+        R.QueryFilterFlags.EXCLUDE_SENSORS,
+        undefined,
+        undefined,
+        a.body,
+      )
+      if (hit && hit.collider.parent()?.handle !== b.body.handle) continue
+    }
+    if (b.type === 'solar') {
+      b.illuminatedAt = time
+      continue
+    }
     // Only a direct gear mesh reverses torque. Store the result once, when
     // this particular driver wins the race to activate the wheel.
-    if (kind === 'belt') b.driveSign = (a.driveSign ?? 1) * (mesh ? -1 : 1)
+    if (kind === 'belt') b.driveSign = (a.driveSign ?? facing(a)) * (mesh ? -1 : 1)
     activate(b, from)
   }
   for (const { index } of bombs) {

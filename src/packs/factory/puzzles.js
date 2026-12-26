@@ -128,7 +128,11 @@ export default [
       rail(6, 2.25, 4.75, 90, 'bricks'),
     ],
     stock: { smelter: 1, brakeRoll: 1, sizer: 1 },
-    solution: [at('brakeRoll', -2.5, 9.25), at('smelter', -2.5, 5.75), at('sizer', -2.5, 2.5, 180)],
+    solution: [
+      at('brakeRoll', -2.5, 9.25),
+      at('smelter', -2.5, 5.75),
+      { ...at('sizer', -2.5, 2.5), flipped: true },
+    ],
     hint: 'Stop the steel ball above the gap, then melt it on the way down. Flip the second sorter under the gap so its small outlet aims at the bucket.',
   },
 ]

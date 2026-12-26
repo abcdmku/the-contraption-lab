@@ -122,13 +122,13 @@ const finale = {
     p('dropTarget', -3, 10.5),
     rail(0, 7.75, 15.5, 90),
     rail(5, 4, 8, 0, 'plank'),
-    p('dropTarget', 6, 8.25),
-    p('dropTarget', 9, 6.5),
+    p('dropTarget', 6, 7.5),
+    p('dropTarget', 7.5, 6.25),
     rail(10.5, 6, 9, 90),
     rail(8, 1.25, 5),
   ],
   stock: { ballReturn: 2, flipper: 1, plunger: 1 },
   solution: [p('ballReturn', -1.5, 9.75), p('ballReturn', 2.5, 12, -90), p('flipper', 2.5, 4.25)],
-  hint: 'Catch the cannon shot after the second bullseye. Point the other return straight down onto a flipper at the left end of the plank.',
+  hint: 'Catch the shot after the second bullseye. Aim the exit down at a flipper on the left end of the plank. Bank the last hit off the right wall.',
 }
 export default [bank, comet, shortcut, jackpot, lift, finale]

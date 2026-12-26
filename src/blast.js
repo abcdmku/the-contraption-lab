@@ -9,9 +9,9 @@ export default {
   win: 'exit',
   target: 'bowling',
   fixed: [
-    // The first impact sends the ball straight back up at the ceiling.
+    // A short drop leaves enough of the blast to lift the heavy ball.
     at('bowling', -8, 9),
-    at('dynamite', -8, 7.25),
+    at('dynamite', -8, 7.75),
     beam(-11.5, 3.25, 6.5, 90),
     beam(-11.5, 9.75, 6.5, 90),
     beam(-8.5, 13, 5.5),
@@ -19,9 +19,9 @@ export default {
     beam(-1, 13, 2.5),
     at('gear', -4.75, 11.25),
     at('gear', -3, 11.25),
-    beam(-9, 6.75, 4.5),
-    at('pulley', -5.75, 7.75),
-    { ...at('belt', -2.5, 7.5), length: 5.5 },
+    beam(-9.25, 7.25, 4),
+    at('pulley', -6.75, 6.5),
+    { ...at('belt', -3.5, 7.5), length: 7.5 },
     beam(-9.25, 3.5, 4),
     beam(-5, 3.5, 4.5),
     beam(-0.75, 3.5, 4),
@@ -44,9 +44,10 @@ export default {
     beam(8.75, 0.5, 1.25, 90),
     at('trampoline', 4.75, 2.75),
     at('trampoline', 10.25, 0.5),
-    at('blimp', 4, 1),
+    // Fly through the gap below the long girder, clearing the ball's exit.
+    at('blimp', 4, 1.42),
   ],
   stock: { girder: 1 },
-  solution: [at('girder', -8, 11.25, 45)],
+  solution: [at('girder', -8, 11, 45)],
   hint: 'Tilt the girder uphill to the right, just above the bowling ball. The blast should bank it toward the conveyor.',
 }

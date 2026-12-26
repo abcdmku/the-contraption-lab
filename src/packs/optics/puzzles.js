@@ -145,3 +145,61 @@ export default [
     hint: 'Split the light above the photocell. Reflect the second beam down onto the cannon. Fit an outlet near each lamp.',
   },
 ]
+
+export const spectrum = [
+  {
+    title: 'Color Code',
+    goal: 'Send the right color through each window to light all three cells.',
+    win: 'power',
+    target: 'photocell',
+    count: 3,
+    fixed: [
+      ...['greenFilter', 'blueFilter', 'redFilter'].flatMap((type, i) => {
+        const side = i === 1 ? -1 : 1,
+          y = 3 + 5 * i
+        return [
+          cell(9.5 * side, y),
+          p(type, 7.75 * side, y - 0.25, 90),
+          bar('girder', -9 * side, y - 1, 3),
+          bar('pipe', 10.75 * side, y - 0.21, 3, 90),
+          bar('pipe', 9.25 * side, y - 1.71, 3.42),
+          bar('pipe', 9.25 * side, y + 1.29, 3.42),
+        ]
+      }),
+      bar('bricks', 0, 5.25, 16),
+      bar('bricks', 0, 10.25, 16),
+    ],
+    stock: { laser: 1, greenLaser: 1, blueLaser: 1 },
+    solution: [laser(-9, 13), p('greenLaser', -9, 2.5), { ...p('blueLaser', 9, 7.5), flipped: true }],
+    hint: 'Match the white notches on each laser and window. Flip the blue laser to aim left from the middle shelf.',
+  },
+  {
+    title: 'Bent Double',
+    goal: 'Bend both beams through the filters to light the two cells.',
+    win: 'power',
+    target: 'photocell',
+    count: 2,
+    fixed: [
+      laser(-9.5, 13.5),
+      p('blueLaser', -9.5, 9.5),
+      bar('girder', -9.5, 12.5, 3.5),
+      bar('girder', -9.5, 9, 3.5),
+      bar('pipe', -10.5, 10.75, 3.2, 90),
+      bar('pipe', -10.5, 5, 8, 90),
+      bar('pipe', -6.75, 1, 8),
+      bar('girder', 0.5, 12.25, 2.5),
+      bar('girder', -0.5, 8.75, 1),
+      bar('girder', 1.5, 8.75, 0.75),
+      p('redFilter', 5, 11.25, 60),
+      p('blueFilter', -0.75, 5.25, -30),
+      cell(9.5, 9.5),
+      cell(-2.75, 2.25),
+      bar('girder', 9.5, 8.25, 3),
+      bar('pipe', 9.5, 4.5, 7.5, 90),
+      bar('pipe', 7.25, 0.75, 5),
+    ],
+    stock: { prism: 2, mirror: 1 },
+    solution: [p('prism', 0.5, 12.75), p('prism', 0.5, 9.25)],
+    hint: 'Stand both prisms upright above the central girders. Red bends a little. Blue reflects inside the glass and leaves through the gap beneath it.',
+  },
+]

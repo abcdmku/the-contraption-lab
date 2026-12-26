@@ -1,3 +1,5 @@
+import { facing } from './orientation.js'
+
 const { sin, cos, PI, exp } = Math
 const progress = (t, duration) => Math.max(0, Math.min(1, t / duration))
 
@@ -19,7 +21,7 @@ function burn(n, a, age) {
     return
   }
   // The flame rises against gravity even if the player turned the candle.
-  flame.rotation.z = -n.a + 0.16 * wind
+  flame.rotation.z = -facing(n) * n.a + 0.16 * wind
   flame.scale.set(fit * (1.06 - 0.07 * wind), fit * (1.23 + 0.15 * wind), fit)
   if (n.type === 'match') {
     const strike = -0.23 * cos(29 * age) * exp(-7 * age)

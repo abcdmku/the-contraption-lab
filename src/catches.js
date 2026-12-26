@@ -83,7 +83,7 @@ const level3 = {
     at('pulley', 10.55, 5.56),
   ],
   stock: { belt: 1 },
-  solution: [at('belt', 8, 12.5, 180)],
+  solution: [{ ...at('belt', 8, 12.5), flipped: true }],
 }
 
 const level4 = {
@@ -145,7 +145,7 @@ const level6 = {
     at('hay', 9.59, 5.11),
   ],
   stock: { belt: 1, baseball: 1 },
-  solution: [at('belt', 8.25, 12.5, 180), at('baseball', 7.75, 7.5)],
+  solution: [{ ...at('belt', 8.25, 12.5), flipped: true }, at('baseball', 7.75, 7.5)],
 }
 
 export default [level2, level3, level4, level6]

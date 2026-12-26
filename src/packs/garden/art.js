@@ -1,5 +1,6 @@
 import { box, group, cyl, rod, cable, ring, bolt, orb, PI } from '../../shapes.js'
 import { mat as M, standard } from '../../materials.js'
+import { facing } from '../../orientation.js'
 
 const sky = standard(0xbde8ff, 0.05, 0.6)
 const shadow = standard(0x568adb, 0.02, 0.7)
@@ -162,7 +163,7 @@ export function animate(n, anim, time) {
     const stretch = 1 + Math.min(0.32, speed * 0.023)
     const o = anim.gardenDrop
     o.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch))
-    o.rotation.z = (speed > 0.2 ? Math.atan2(v.x, -v.y) : 0) - 2 * Math.atan2(q.z, q.w)
+    o.rotation.z = facing(n) * ((speed > 0.2 ? Math.atan2(v.x, -v.y) : 0) - 2 * Math.atan2(q.z, q.w))
   }
   if (anim.gardenCloud) {
     const o = anim.gardenCloud
@@ -174,8 +175,7 @@ export function animate(n, anim, time) {
     anim.gardenNeedle.rotation.z = n.active ? -0.685 - 0.547 * impulse : 1.25
   }
   if (anim.gardenWheel && n.active) {
-    const coast = Math.max(0, time - n.pulse)
-    anim.gardenWheel.rotation.z = n.spin * 5 * (age - coast + (1 - Math.exp(-coast * 1.3)) / 1.3)
+    anim.gardenWheel.rotation.z = n.wheelAngle ?? 0
     anim.gardenCurrent.visible = true
   }
   if (anim.gardenBloom) {

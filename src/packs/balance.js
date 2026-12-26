@@ -114,7 +114,7 @@ const pressure = {
   target: 'bowling',
   fixed: [
     p('bowling', -10, 13.25),
-    p('belt', -9, 12),
+    p('belt', -8.75, 12),
     p('gate', -6.75, 12.5),
     p('button', -9, 6, 180),
     rail('bricks', -9, 6.17, 3.2),
@@ -152,7 +152,11 @@ const night = {
     rail('stone', -8, 0.44, 4),
     rail('pipe', -9.45, 3.25, 5, 90),
   ],
-  solution: [p('plank', 0, 10.75), p('belt', 0.75, 5.5, 180), p('belt', -2.75, 5.5, 180)],
+  solution: [
+    p('plank', 0, 10.75),
+    { ...p('belt', 0.75, 5.5), flipped: true },
+    { ...p('belt', -2.75, 5.5), flipped: true },
+  ],
 }
 
 const sideways = {

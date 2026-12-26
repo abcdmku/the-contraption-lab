@@ -1,4 +1,5 @@
 import R from '@dimforge/rapier3d-compat'
+import { facing } from '../../orientation.js'
 const xy = (x, y) => ({ x, y, z: 0 })
 
 function latch(n, sim, cue) {
@@ -7,35 +8,66 @@ function latch(n, sim, cue) {
   sim.sound(cue)
 }
 
-// Traction comes from the ground beneath the chassis, never from midair.
+// Measure traction in the surface's frame. The load on each tire limits
+// its grip, so a wheel that lifts off stops driving the chassis.
 function truck(n, sim, dt) {
   const b = n.body,
     q = b.rotation(),
-    vel = b.linvel()
+    f = facing(n)
   const c = 1 - 2 * q.z * q.z,
     s = 2 * q.w * q.z
-  const speed = vel.x * c + vel.y * s
-  n.turns = (n.turns || 0) + (speed * dt) / 0.252
   // Round tire contacts let the van ride over small seams between rails.
+  // The tires share the chassis body, so sliding friction would act as a
+  // locked brake. The contact impulses below provide rolling traction.
   n.tires ??= [-0.604, 0.604].map((x) =>
     sim.world.createCollider(
-      R.ColliderDesc.ball(0.252).setTranslation(x, -0.373, 0).setDensity(2).setFriction(0.24),
+      R.ColliderDesc.ball(0.252)
+        .setTranslation(x, -0.373, 0)
+        .setDensity(2)
+        .setFriction(0)
+        .setFrictionCombineRule(R.CoefficientCombineRule.Min),
       b,
     ),
   )
-  let contact = false
-  for (const tire of n.tires)
+  let wheels = 0,
+    rollingSpeed = 0
+  for (const tire of n.tires) {
+    let support
     sim.world.contactPairsWith(tire, (other) => {
       sim.world.contactPair(tire, other, (m, flip) => {
-        const normal = m.normal()
-        if (m.numSolverContacts() && (flip ? -1 : 1) * (s * normal.x - c * normal.y) > 0.5) contact = true
+        if (!m.numSolverContacts()) return
+        const normal = m.normal(),
+          side = flip ? -1 : 1
+        if (side * (s * normal.x - c * normal.y) < 0.7) return
+        let load = 0
+        for (let i = 0; i < m.numContacts(); i++) load += m.contactImpulse(i)
+        if (load > (support?.load ?? 0)) {
+          support = {
+            point: m.solverContactPoint(0),
+            ground: other.parent(),
+            x: -normal.y * side * f,
+            y: normal.x * side * f,
+            load,
+          }
+        }
       })
     })
-  if (!contact) return
-  if (!n.active) latch(n, sim, 'motor')
-  if (n.holdUntil > sim.time) return
-  const push = Math.min(20 * dt, Math.max(0, 4.2 - speed))
-  b.setLinvel(xy(vel.x + c * push, vel.y + s * push), true)
+    if (!support) continue
+    const { point, ground, x, y, load } = support
+    const v = b.velocityAtPoint(point),
+      surface = ground.velocityAtPoint(point)
+    const speed = (v.x - surface.x) * x + (v.y - surface.y) * y
+    wheels++
+    rollingSpeed += speed
+    if (!n.active) latch(n, sim, 'motor')
+    if (n.holdUntil > sim.time || speed >= 4.2) continue
+    const mass = 1 / (b.invMass() + ground.invMass())
+    const impulse = Math.min(10 * b.mass() * dt, 0.65 * load, (4.2 - speed) * mass * 0.5)
+    b.applyImpulseAtPoint(xy(x * impulse, y * impulse), point, true)
+    if (ground.isDynamic()) ground.applyImpulseAtPoint(xy(-x * impulse, -y * impulse), point, true)
+  }
+  if (wheels) n.wheelSpeed = rollingSpeed / wheels
+  n.turns = (n.turns || 0) + ((n.wheelSpeed || 0) * dt) / 0.252
 }
 
 function depot(n, sim) {
@@ -72,7 +104,7 @@ function drawbridge(n, sim) {
   // Rotate about the hinge, not the center. In the default orientation
   // the pin sits .2 units above the bottom of the raised four-unit span.
   const t = Math.min(1, (sim.time - n.activatedAt) / 0.8)
-  const a = n.a - Math.PI * 0.5 * (t * t * (3 - 2 * t))
+  const a = n.a - facing(n) * Math.PI * 0.5 * (t * t * (3 - 2 * t))
   n.body.setNextKinematicTranslation(
     xy(n.x + 1.8 * (n.s - Math.sin(a)), n.y + 2 + 1.8 * (Math.cos(a) - n.c)),
   )
@@ -96,7 +128,10 @@ function freightLift(n, sim) {
           const cargo = sim.loose.find((obj) => obj.body.handle === load.handle)
           if (cargo?.type === 'truck') {
             cargo.holdUntil = sim.time + 1.86
-            load.setLinvel(xy(0, 0), true)
+            // The wheel brake arrests rolling along the lift deck only.
+            const v = load.linvel()
+            const brake = -load.mass() * (v.x * n.c + v.y * n.s)
+            load.applyImpulse(xy(brake * n.c, brake * n.s), true)
           }
         }
       })
@@ -136,7 +171,13 @@ export const definitions = {
     step: signal,
   },
   drawbridge: {
-    part: ['Drawbridge', 0.4, 4, 1.4, 'Folds to the right when a traffic signal turns green.'],
+    part: [
+      'Drawbridge',
+      0.4,
+      4,
+      1.4,
+      'Lowers when a traffic signal turns green. Flip to reverse its swing.',
+    ],
     kinematic: true,
     step: drawbridge,
   },

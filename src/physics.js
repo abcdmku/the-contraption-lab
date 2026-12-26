@@ -4,6 +4,7 @@ import { power, prepareCircuits } from './circuits.js'
 import { drive } from './machines.js'
 import { Rig } from './rope.js'
 import { definitions } from './packs/registry.js'
+import { facing } from './orientation.js'
 
 export const ready = R.init()
 export const dt = 1 / 120
@@ -18,20 +19,41 @@ const densities = {
   seesaw: 0.52,
   block: 1.3,
   drum: 0.35,
-  weight: 4,
 }
 const moving = ['rotor', 'gate', 'jack', 'rocket']
+
+// Compound bodies can accumulate tiny off-axis rotations from the 3D
+// contact solver, even with the axes locked. Keep their 2D pose and spin.
+function keepInPlane(body) {
+  if (!body.isEnabled() || body.isSleeping()) return
+  const q = body.rotation()
+  if (q.x || q.y) {
+    const norm = Math.hypot(q.z, q.w)
+    body.setRotation({ x: 0, y: 0, z: q.z / norm, w: q.w / norm }, false)
+  }
+  const w = body.angvel()
+  if (w.x || w.y) body.setAngvel(v(0, 0, w.z), false)
+  const p = body.translation()
+  if (p.z) body.setTranslation(v(p.x, p.y), false)
+  const u = body.linvel()
+  if (u.z) body.setLinvel(v(u.x, u.y), false)
+}
+
 export class Simulation {
   constructor(items, level = {}, sound = () => {}) {
     const world = (this.world = new R.World(v(0, -9.81)))
     this.level = level
     this.sound = sound
     world.timestep = dt
-    // Minimize speculative contacts at flush rail joints in custom machines.
-    if (!level.win) world.integrationParameters.normalizedPredictionDistance = 0.0001
+    // Minimize speculative contacts where running surfaces meet.
+    world.integrationParameters.normalizedPredictionDistance = 0.0001
     world.numSolverIterations = 8
+    // Resolve simultaneous contacts (a load, the pivot and its cargo)
+    // together before integrating the next substep.
+    world.numInternalPgsIterations = 4
     this.events = new R.EventQueue(true)
     this.time = 0
+    this.stepped = false
     this.open = false
     this.won = false
     this.lastHit = -1
@@ -44,6 +66,7 @@ export class Simulation {
   add(p) {
     const { x, y, type, angle } = p,
       a = rad(angle),
+      f = facing(p),
       [width, h, d] = size(type),
       w = p.length || width,
       spec = definitions[type],
@@ -55,7 +78,12 @@ export class Simulation {
         : R.RigidBodyDesc.fixed()
     desc.setTranslation(x, y + h / 2, 0).setRotation(turn(a))
     if (isLoose) {
-      desc.enabledTranslations(true, true, false).enabledRotations(false, false, true)
+      // The fulcrum pins the beam's centre. Only its angle can change.
+      const free = type !== 'seesaw'
+      // Rapier needs both tangential axes in its contact solver. Locking Z
+      // here suppresses friction even along X on a horizontal track. Project
+      // depth out immediately after each step, before any game state is read.
+      desc.enabledTranslations(free, free, free).enabledRotations(false, false, true)
       desc
         .setCcdEnabled(true)
         .setLinearDamping(type === 'balloon' ? 1.25 : 0.02)
@@ -63,28 +91,39 @@ export class Simulation {
       if (type === 'balloon') desc.setGravityScale(-0.42)
       if (type === 'blimp') desc.setGravityScale(0)
       if (spec?.gravity != null) desc.setGravityScale(spec.gravity)
+      if (p.gravity != null) desc.setGravityScale(p.gravity)
     }
     const body = this.world.createRigidBody(desc)
     body.userData = { type }
-    const add = (shape, dx = 0, dy = 0, rot = null) => {
+    const add = (shape, dx = 0, dy = 0, angle = 0, mass) => {
       shape
-        .setTranslation(dx, dy, 0)
-        .setFriction(spec?.friction ?? (type === 'belt' ? 0.16 : 0.58))
-        .setDensity(spec?.density ?? sports[type]?.[2] ?? densities[type] ?? 1)
+        .setTranslation(f * dx, dy, 0)
+        .setFriction(p.grip ?? spec?.friction ?? (type === 'belt' ? 0.16 : 0.58))
+      if (mass != null) shape.setMass(mass)
+      else
+        shape.setDensity((spec?.density ?? sports[type]?.[2] ?? densities[type] ?? 1) * (p.massFactor ?? 1))
+      if (spec?.frictionRule === 'min') shape.setFrictionCombineRule(R.CoefficientCombineRule.Min)
+      if (spec?.frictionRule === 'max') shape.setFrictionCombineRule(R.CoefficientCombineRule.Max)
       if (spec?.sensor) shape.setSensor(true)
-      if (rot) shape.setRotation(rot)
+      if (angle) shape.setRotation(turn(f * angle))
       if (isLoose)
         shape
           .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
           .setRestitution(sports[type]?.[3] ?? (type === 'bounce' ? 0.99 : type === 'ball' ? 0.24 : 0.08))
-      if (['bounce', 'superball'].includes(type))
-        shape.setRestitutionCombineRule(R.CoefficientCombineRule.Max)
+      // Averaging the ball with an inert rail halves its stated rebound.
+      if (spheres.includes(type)) shape.setRestitutionCombineRule(R.CoefficientCombineRule.Max)
       if (spec?.restitution != null) shape.setRestitution(spec.restitution)
+      if (p.rebound != null) shape.setRestitution(p.rebound)
       this.world.createCollider(shape, body)
     }
-    if (spec?.colliders) {
-      for (const [cw, ch, cx = 0, cy = 0, deg = 0] of spec.colliders)
-        add(box(cw, ch, d), cx, cy, turn(rad(deg)))
+    if (spec?.createCollider) add(spec.createCollider(R))
+    else if (spec?.colliders) {
+      for (const [cw, ch, cx = 0, cy = 0, deg = 0] of spec.colliders) add(box(cw, ch, d), cx, cy, rad(deg))
+    } else if (type === 'weight') {
+      // The narrow hook clears obstacles that would catch the iron base.
+      // Retain the 4.4-unit load, with its centre of mass below the hook.
+      add(R.ColliderDesc.roundCylinder(0.3, 0.45, 0.05), 0, -0.2, 0, 4.28)
+      add(R.ColliderDesc.capsule(0.05, 0.15), 0, 0.35, 0, 0.12)
     } else if (spheres.includes(type)) add(R.ColliderDesc.ball(w / 2))
     else if (type === 'bucket' || type === 'basket') {
       add(box(2.13, 0.14, 2), 0, 0.07 - h / 2)
@@ -93,7 +132,7 @@ export class Simulation {
       const t = tilt(type),
         L = rampLength(type),
         m = rampMiddle(type)
-      add(box(L, 0.28, d), 0, m - h / 2, turn(t))
+      add(box(L, 0.28, d), 0, m - h / 2, t)
       for (const sign of [-1, 1]) {
         const xx = sign * (L / 2 - 0.45) * Math.cos(t),
           hh = m + xx * Math.tan(t)
@@ -101,18 +140,12 @@ export class Simulation {
       }
     } else if (type === 'gear' || type === 'pulley') add(R.ColliderDesc.ball(w / 2))
     else if (type === 'rotor') add(box(w, 0.6, d))
-    else if (type === 'seesaw') {
-      add(box(w, 0.24, d))
-      const base = this.world.createRigidBody(
-        R.RigidBodyDesc.fixed()
-          .setTranslation(x, y + h / 2, 0)
-          .setRotation(turn(a)),
-      )
-      this.world.createImpulseJoint(R.JointData.revolute(v(), v(), v(0, 0, 1)), base, body, true)
-    } else add(box(w, h, d))
+    else if (type === 'seesaw') add(box(w, 0.24, d))
+    else add(box(w, h, d))
     return {
       ...p,
       body,
+      contactRadius: Math.hypot(w, h) / 2,
       step: spec?.step,
       a,
       c: Math.cos(a),
@@ -137,13 +170,19 @@ export class Simulation {
     n.body.setEnabled(false)
     const c = n.body.translation()
     for (const item of this.loose) {
+      if (item.spent || !item.body.isEnabled()) continue
       const p = item.body.translation(),
         dx = p.x - c.x,
         dy = p.y - c.y,
         r = Math.hypot(dx, dy)
       if (r > 0 && r < 5) {
-        const f = (19 - 3 * r) / r
-        item.body.setLinvel(v(dx * f, dy * f), true)
+        // A pressure pulse adds radial momentum. A larger face intercepts
+        // more of the wave, while a heavy load accelerates less.
+        const [w, h] = size(item.type)
+        const mass = item.body.mass()
+        const area = spheres.includes(item.type) ? Math.PI * (w / 2) ** 2 : w * h
+        const impulse = Math.min(24 * mass, (19 - 3 * r) * area) / r
+        item.body.applyImpulse(v(dx * impulse, dy * impulse), true)
       }
     }
   }
@@ -157,7 +196,7 @@ export class Simulation {
     this.time += dt
     this.rig.step(dt)
     drive(this, dt)
-    power(this.nodes, this.time, this.sound, this.level)
+    power(this.nodes, this.time, this.sound, this.level, this.world)
     for (const n of this.nodes) {
       if (!n.spent) n.step?.(n, this, dt)
       if (n.type === 'bomb' && n.spent && n.body.isEnabled()) this.explode(n)
@@ -167,6 +206,8 @@ export class Simulation {
       }
     }
     this.world.step(this.events)
+    this.stepped = true
+    for (const n of this.loose) keepInPlane(n.body)
     this.events.drainCollisionEvents((a, b, began) => {
       if (!began || this.time - this.lastHit < 0.049) return
       const first = this.world.getCollider(a).parent(),
@@ -195,7 +236,13 @@ export class Simulation {
       if (win === 'catch') {
         const inside = zones
           ? zones.some((b) => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h)
-          : this.buckets.some((b) => Math.abs(p.x - b.x) < 1.04 && p.y - b.y < 1.84 && p.y - b.y > 0.14)
+          : this.buckets.some((b) => {
+              const h = size(b.type)[1],
+                dx = p.x - b.x,
+                dy = p.y - b.y - h / 2
+              const localY = dy * b.c - dx * b.s + h / 2
+              return Math.abs(dx * b.c + dy * b.s) < 1.04 && localY < h && localY > 0.14
+            })
         n.inside = inside ? n.inside + dt : 0
         if (n.inside > 0.28) done++
       }

@@ -1,4 +1,6 @@
 import { size, spheres } from '../../parts.js'
+import { facing } from '../../orientation.js'
+import { contact } from '../../contact.js'
 
 const vector = (x, y) => ({ x, y, z: 0 })
 
@@ -7,44 +9,56 @@ function start(node, sim) {
   node.activatedAt = sim.time
 }
 
-// Project the moving footprint onto local Y. A tumbling piece of toast hits
-// on its leading corner, rather than waiting for the center to cross the pan.
-function plateContact(n, obj, x, y, dt) {
-  const [w, h] = size(obj.type)
-  const q = obj.body.rotation()
-  const a = 2 * Math.atan2(q.z, q.w) - n.a
-  const radius = spheres.includes(obj.type)
-    ? w / 2
-    : (w * Math.abs(Math.sin(a)) + h * Math.abs(Math.cos(a))) / 2
-  const v = obj.body.linvel()
-  const speed = v.y * n.c - v.x * n.s
-  const gap = y - size(n.type)[1] / 2 - radius
-  return (
-    Math.abs(x) < size(n.type)[0] / 2 && speed <= 0.15 && gap > -0.14 && gap <= 0.05 + Math.abs(speed) * dt
-  )
+// Only the pan or lid can trigger the device. The handle and spout are
+// separate solid colliders and never register as the active face.
+function plateContact(n, index, obj, dt) {
+  if (obj.spent || obj.inLauncher || !obj.body.isEnabled() || obj.type === 'seesaw') return
+  const center = n.body.translation(),
+    p = obj.body.translation()
+  const distance = Math.hypot(p.x - center.x, p.y - center.y) - 1.5
+  const hit = contact(n.body.collider(index), obj, distance, dt)
+  if (hit && hit.closing >= -0.1 && hit.normal.y * n.c - hit.normal.x * n.s > 0.99) return hit
 }
 
 function skillet(n, sim, dt) {
-  const center = n.body.translation()
+  if (sim.time - n.pulse < 0.31) return
   for (const item of sim.loose) {
-    if (item.spent || item.type === 'seesaw') continue
-    const p = item.body.translation()
-    const dx = p.x - center.x,
-      dy = p.y - center.y
-    const x = dx * n.c + dy * n.s,
-      y = dy * n.c - dx * n.s
-    if (!plateContact(n, item, x, y, dt)) continue
+    const hit = plateContact(n, 0, item, dt)
+    if (!hit) continue
     if ((item.type === 'egg' || item.type === 'toast') && !item.active) start(item, sim)
     if (sim.time - n.pulse > 0.1) sim.sound('pop')
     start(n, sim)
     n.pulse = sim.time
-    item.body.setLinvel(vector(6.8 * n.c - 8.4 * n.s, 6.8 * n.s + 8.4 * n.c), true)
-    item.body.setAngvel({ x: 0, y: 0, z: -6 }, true)
+    // A finite-mass pan sweeps sideways while its spring releases energy.
+    // The rebound retains part of the incident normal speed. The lip adds
+    // a small rolling impulse to any spin the object already had.
+    const f = facing(n),
+      body = item.body
+    const mass = body.mass(),
+      center = body.worldCom(),
+      v = body.linvel()
+    const tangent = v.x * n.c + v.y * n.s
+    const sweep = (mass * (9 * f - tangent) * 0.7) / (mass + 0.7)
+    let arm = -f * size(item.type)[0] * 0.025
+    if (!spheres.includes(item.type)) {
+      const q = body.rotation(),
+        tilt = 2 * Math.atan2(q.z, q.w) - n.a
+      if (Math.abs(Math.sin(2 * tilt)) > 0.01)
+        arm = (hit.point.x - center.x) * n.c + (hit.point.y - center.y) * n.s
+    }
+    const load = 1 / (body.invMass() + arm * arm * body.effectiveWorldInvInertia().m33)
+    const speed = Math.sqrt(46 / (load + 0.5) + (hit.closing * 0.25) ** 2)
+    const lift = load * (speed + hit.closing)
+    body.applyImpulseAtPoint(
+      vector(sweep * n.c - lift * n.s, sweep * n.s + lift * n.c),
+      vector(center.x + arm * n.c, center.y + arm * n.s),
+      true,
+    )
   }
 }
 
 function toaster(n, sim) {
-  if (n.active || sim.time < 0.85) return
+  if (n.active || sim.time < (n.delay ?? definitions.toaster.defaultDelay)) return
   const p = n.body.translation()
   const slice = sim.spawn('toast', p.x - 1.18 * n.s, p.y + 1.18 * n.c, -13.5 * n.s, 13.5 * n.c)
   slice.body.setRotation({ x: 0, y: 0, z: Math.sin(n.a / 2), w: Math.cos(n.a / 2) }, true)
@@ -56,30 +70,44 @@ function kettle(n, sim, dt) {
   const origin = n.body.translation()
   if (!n.active) {
     const pluggedIn = n.powerInputs.some((o) => o.active)
-    const pressed = sim.loose.some((o) => {
-      if (o.spent) return false
-      const p = o.body.translation(),
-        dx = p.x - origin.x,
-        dy = p.y - origin.y
-      const x = dx * n.c + dy * n.s
-      return x > -0.7 && x < 0.43 && plateContact(n, o, x, dy * n.c - dx * n.s, dt)
-    })
+    const pressed = sim.loose.some((o) => plateContact(n, 1, o, dt))
     if (!pluggedIn && !pressed) return
     start(n, sim)
     sim.sound('squeak')
   }
   // A continuous jet leaves the spout in the kettle's local +Y direction.
   for (const o of sim.loose) {
-    if (o.spent || o.type === 'seesaw') continue
+    if (o.spent || o.inLauncher || o.type === 'seesaw') continue
     const p = o.body.translation(),
       dx = p.x - origin.x,
       dy = p.y - origin.y
-    const x = dx * n.c + dy * n.s - 0.88,
-      y = dy * n.c - dx * n.s - 0.75
-    if (y < 0 || y > 4.75 || Math.abs(x) > 0.42 + y * 0.12) continue
+    const x = facing(n) * (dx * n.c + dy * n.s) - 0.854,
+      y = dy * n.c - dx * n.s - 0.805
+    if (y < 0 || y > 4.75) continue
+    // Objects intercept only the part of the widening plume they cover.
+    // A glancing jet on a wide load also applies torque about its center.
+    const [width, height, depth] = size(o.type)
+    let radius = width / 2
+    if (!spheres.includes(o.type)) {
+      const q = o.body.rotation(),
+        a = 2 * Math.atan2(q.z, q.w) - n.a
+      radius = (width * Math.abs(Math.cos(a)) + height * Math.abs(Math.sin(a))) / 2
+    }
+    const spread = 0.42 + y * 0.12
+    const left = Math.max(-spread, x - radius),
+      right = Math.min(spread, x + radius)
+    if (right <= left) continue
+    const arm = facing(n) * ((left + right) / 2 - x)
     const v = o.body.linvel()
-    const dv = Math.min(11 - (v.y * n.c - v.x * n.s), (dt * (13 - y)) / Math.max(0.25, o.body.mass()))
-    if (dv > 0) o.body.setLinvel(vector(v.x - n.s * dv, v.y + n.c * dv), true)
+    const mass = o.body.mass()
+    const force = (13 - y) * Math.min(1, 0.34 * (right - left) * depth)
+    const impulse = Math.min(mass * (11 - (v.y * n.c - v.x * n.s)), dt * force)
+    if (impulse > 0)
+      o.body.applyImpulseAtPoint(
+        vector(-n.s * impulse, n.c * impulse),
+        vector(p.x + arm * n.c, p.y + arm * n.s),
+        true,
+      )
   }
 }
 
@@ -97,7 +125,11 @@ export const definitions = {
       2.8,
       0.48,
       1.8,
-      'Flips anything that lands on top up and to the right. Fries eggs and butters toast.',
+      'Tosses things up and away from the handle. Fries eggs and butters toast.',
+    ],
+    colliders: [
+      [1.94, 0.42, 0.26, -0.03],
+      [0.88, 0.2, -0.95, 0.065],
     ],
     step: skillet,
   },
@@ -108,6 +140,7 @@ export const definitions = {
     restitution: 0.08,
   },
   toaster: {
+    defaultDelay: 0.85,
     part: ['Toaster', 1.8, 1.24, 1, 'Pops out toast after a short delay. Tilt to aim.'],
     step: toaster,
   },
@@ -118,6 +151,12 @@ export const definitions = {
       1.65,
       1.25,
       'Tap the lid or power a nearby outlet. The steam lifts light objects above the spout.',
+    ],
+    colliders: [
+      [1.4, 1.15, -0.134, -0.25],
+      [1.13, 0.5, -0.135, 0.575],
+      [0.3, 0.82, 0.854, 0.395],
+      [0.5, 0.3, 0.62, 0, 45],
     ],
     step: kettle,
   },

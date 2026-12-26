@@ -1,9 +1,12 @@
 import * as T from 'three'
 import { mat as M, standard } from './materials.js'
-import { PI, half, group, mesh, box, rod, cyl, orb, ring, bolt } from './shapes.js'
+import { PI, half, group, mesh, box, rod, cyl, orb, ring, bolt, cable } from './shapes.js'
 
 const stroke = new T.MeshBasicMaterial({ color: 0xfff9e0, toneMapped: false })
 const flash = new T.MeshBasicMaterial({ color: 0xffad0c, toneMapped: false })
+const silver = standard(0xc3d6ee, 0.33, 0.25)
+const gold = standard(0xffcb07, 0.19, 0.25)
+const cobalt = standard(0x151ee8, 0.1, 0.28)
 const smoke = new T.MeshBasicMaterial({
   color: 0xeff0ed,
   transparent: true,
@@ -28,106 +31,111 @@ function horn(g) {
   const body = group(g, 0, 0.4, 0)
   body.rotation.z = -half
   body.scale.z = 0.875
-  const bulb = group(g, -0.122, 0.4, 0, 'bulb')
-  bulb.rotation.z = -half
-  orb(bulb, M.rubber, 0, -0.328, 0, 0.306).scale.y = 1.144
-  for (let i = -2; i <= 2; i++) {
-    const distance = i * 0.067
-    ring(bulb, M.gun, 0, -0.328 + distance, 0, 0.303 * Math.sqrt(1 - (distance / 0.35) ** 2), 0.011)
+  const bulb = group(g, -0.311, 0.54, 0, 'bulb')
+  cyl(bulb, M.gun, 0, 0.044, 0, 0.089, 0.096)
+  cyl(bulb, silver, 0, 0.091, 0, 0.123, 0.068, 'y', 12)
+  cyl(body, M.iron, 0, -0.758, 0, 0.164, 0.079)
+  ring(body, silver, 0, -0.736, 0, 0.142, 0.021)
+  // Give the polished barrel distinct bands at the scale of a tray icon.
+  const path = [
+    [-0.738, 0.158],
+    [0.107, 0.158],
+    [0.295, 0.166],
+    [0.462, 0.207],
+    [0.634, 0.291],
+    [0.754, 0.369],
+  ].map(([x, r]) => new T.Vector2(r, x))
+  for (const [angle, arc, material] of [
+    [-half, 0.78, silver],
+    [-half + 0.78, 0.5, M.paper],
+    [-half + 1.28, 0.35, M.gun],
+    [-half + 1.63, 0.61, cobalt],
+    [-half + 2.24, PI - 2.24, silver],
+  ]) {
+    for (const a of [angle, PI - angle - arc])
+      mesh(body, new T.LatheGeometry(path, 6, a, arc), material, 0, 0, 0)
   }
-  cyl(body, M.rubber, 0, -0.118, 0, 0.127, 0.207)
-  cyl(body, M.brass, 0, -0.078, 0, 0.153, 0.132, 'y', 12)
-  for (const y of [-0.139, -0.017, 0.136]) ring(body, M.chrome, 0, y, 0, 0.136, 0.015)
-  turned(body, M.brass, [
-    [-0.024, 0.109],
-    [0.14, 0.11],
-    [0.25, 0.113],
-    [0.403, 0.132],
-    [0.502, 0.16],
-    [0.576, 0.19],
-    [0.64, 0.231],
-    [0.692, 0.277],
-    [0.73, 0.33],
-    [0.749, 0.37],
-    [0.768, 0.366],
-    [0.737, 0.301],
-    [0.701, 0.25],
-    [0.657, 0.208],
-    [0.592, 0.167],
-    [0.512, 0.13],
-    [0.401, 0.098],
-    [0.24, 0.08],
+  turned(body, M.iron, [
+    [0.765, 0.37],
+    [0.63, 0.25],
+    [0.435, 0.148],
+    [0.26, 0.103],
   ])
-  ring(body, M.brass, 0, 0.77, 0, 0.37, 0.03)
-  cyl(body, M.rubber, 0, 0.248, 0, 0.082, 0.024)
-  cyl(body, M.copper, 0, 0.112, 0, 0.133, 0.036)
+  ring(body, silver, 0, 0.765, 0, 0.365, 0.035)
+  cyl(body, M.rubber, 0, 0.26, 0, 0.106, 0.024)
   const wave = group(g, 0.8, 0.4, 0, 'soundWave')
   wave.visible = false
   for (const r of [0.34, 0.55, 0.76]) soundArc(wave, r, 1.33)
 }
 
 function blimp(g) {
-  const envelope = group(g, 0.145, 0.075, 0)
+  const envelope = group(g, 0.22, 0.075, 0)
   envelope.rotation.z = -half
-  envelope.scale.z = 0.55 / 0.532
-  // Stitched fabric panels run along the hull. Each panel curves to both poles.
+  // The bright green gores and their darker seams meet at the nose and tail.
   const seams = []
   for (let i = 0; i <= 32; i++) {
     const angle = (PI * i) / 32
-    seams.push(new T.Vector2(0.532 * Math.sin(angle), -1.094 * Math.cos(angle)))
+    seams.push(new T.Vector2(0.525 * Math.sin(angle), -1.017 * Math.cos(angle)))
   }
-  const emerald = standard(0x13b62d, 0.14, 0.34)
-  for (let k = 0; k < 16; k++) {
-    const color = k % 8 === 0 ? M.yellow : k % 2 === 1 ? emerald : M.lime
-    mesh(envelope, new T.LatheGeometry(seams, 5, (k * PI) / 8, PI / 8), color, 0, 0, 0)
+  const emerald = standard(0x00e524, 0.02, 0.22)
+  const thread = standard(0x006a25, 0.05, 0.48)
+  mesh(envelope, new T.LatheGeometry(seams, 48), emerald, 0, 0, 0)
+  const stitch = seams.map(({ x, y }) => [0, y, x - 0.003])
+  for (let k = 0; k < 12; k++) {
+    const meridian = group(envelope)
+    meridian.rotation.y = (k * PI) / 6
+    cable(meridian, thread, stitch, 0.013)
   }
-  for (const x of [-0.558, 0.558]) {
-    const r = 0.532 * Math.sqrt(1 - (x / 1.094) ** 2)
-    ring(envelope, M.yellow, 0, x, 0, r, 0.018)
-  }
-  orb(envelope, M.brass, 0, 1.052, 0, 0.053)
-  // The tail fins meet the rear collar just in front of the spinner.
+  // Swept fins clear the propeller behind the hull.
+  const profile = new T.Shape()
+  profile.moveTo(-0.396, 0.293)
+  profile.lineTo(-0.848, 0.509)
+  profile.lineTo(-1.063, 0.509)
+  profile.lineTo(-0.99, 0.095)
+  profile.lineTo(-0.747, 0.014)
+  profile.closePath()
+  const fin = new T.ExtrudeGeometry(profile, {
+    depth: 0.034,
+    bevelSize: 0.013,
+    bevelThickness: 0.012,
+    bevelSegments: 1,
+  })
   for (let i = 0; i < 4; i++) {
-    const fin = group(g, -0.838, 0.075, 0)
-    fin.rotation.x = i * half
-    box(fin, M.lime, 0.116, 0.219, 0, 0.324, 0.438, 0.056, 0.025).rotation.z = -0.29
-    box(fin, M.yellow, 0.161, 0.408, 0, 0.321, 0.058, 0.058, 0.024).rotation.z = -0.1
+    const vane = group(g, 0, 0.075, 0)
+    vane.rotation.x = i * half
+    mesh(vane, fin, gold, 0, 0, -0.017)
+    rod(vane, cobalt, [-1.063, 0.509, 0], [-0.848, 0.509, 0], 0.022)
   }
-  cyl(g, M.gun, -0.989, 0.075, 0, 0.086, 0.244, 'x')
+  cyl(g, M.gun, -0.933, 0.075, 0, 0.086, 0.354, 'x')
   cyl(g, M.brass, -1.02, 0.075, 0, 0.105, 0.091, 'x')
   const prop = group(g, -1.139, 0.075, 0, 'prop')
   for (let s of [-1, 1]) {
-    const blade = orb(prop, M.honey, 0, 0.196 * s, 0, 0.182)
+    const blade = orb(prop, silver, 0, 0.163 * s, 0, 0.159)
     blade.scale.set(0.127, 1, 0.369)
     blade.rotation.y = 0.37
-    box(prop, M.red, 0, 0.34 * s, 0, 0.042, 0.045, 0.078)
+    box(prop, cobalt, 0, 0.293 * s, 0, 0.042, 0.045, 0.078)
   }
-  orb(prop, M.red, -0.035, 0, 0, 0.076)
+  orb(prop, gold, -0.035, 0, 0, 0.076)
   const wake = group(g, -1.22, 0.075, 0, 'slipstream')
   wake.visible = false
   for (let i = -1; i <= 1; i++) {
     const length = i === 0 ? 0.64 : 0.36
     rod(wake, stroke, [0, i * 0.14, 0], [-length, i * 0.19, 0], 0.02).castShadow = false
   }
-  // Portholes on each side of the underslung pilot cabin.
   for (let side of [-1, 1]) {
-    for (let x of [-0.199, 0.502]) rod(g, M.iron, [x, -0.271, 0.285 * side], [x, -0.495, 0.1 * side], 0.016)
-    for (let x of [-0.048, 0.125, 0.298]) {
-      cyl(g, M.brass, x, -0.5, 0.152 * side, 0.07, 0.039, 'z', 20)
-      cyl(g, M.blue, x, -0.5, 0.175 * side, 0.049, 0.016, 'z', 20)
-    }
+    for (const x of [0.031, 0.232, 0.433])
+      box(g, M.rubber, x, -0.488, 0.144 * side, 0.121, 0.105, 0.028, 0.01)
   }
-  box(g, M.yellow, 0.125, -0.495, 0, 0.685, 0.23, 0.31, 0.102)
-  box(g, M.jade, 0.125, -0.584, 0, 0.5, 0.05, 0.26, 0.025)
+  box(g, gold, 0.232, -0.495, 0, 0.644, 0.23, 0.3, 0.045)
 }
 
 function bell(g) {
   cyl(g, M.rubber, 0, 0.036, 0, 0.56, 0.072, 'y', 48)
-  cyl(g, M.red, 0, 0.112, 0, 0.493, 0.145, 'y', 48, 0.575)
-  ring(g, M.cherry, 0, 0.171, 0, 0.491, 0.036)
+  cyl(g, M.cherry, 0, 0.112, 0, 0.493, 0.145, 'y', 48, 0.575)
+  ring(g, M.red, 0, 0.171, 0, 0.491, 0.036)
   cyl(g, M.gun, 0, 0.211, 0, 0.33, 0.124)
   const dome = group(group(g, 0, 0.27, 0, 'dome'), 0, -0.27, 0)
-  turned(dome, M.brass, [
+  turned(dome, gold, [
     [0.25, 0.51],
     [0.274, 0.51],
     [0.298, 0.475],
@@ -140,13 +148,13 @@ function bell(g) {
     [0.69, 0.117],
     [0.694, 0],
   ])
-  ring(dome, M.brass, 0, 0.27, 0, 0.501, 0.032)
-  ring(dome, M.copper, 0, 0.327, 0, 0.475, 0.013)
+  ring(dome, gold, 0, 0.27, 0, 0.501, 0.032)
+  ring(dome, M.copper, 0, 0.327, 0, 0.475, 0.021)
   cyl(dome, M.iron, 0, 0.694, 0, 0.123, 0.05)
   const clapper = group(g, 0, 0, 0, 'clapper')
   cyl(clapper, M.chrome, 0, 0.765, 0, 0.062, 0.128)
-  cyl(clapper, M.chrome, 0, 0.835, 0, 0.167, 0.05)
-  orb(clapper, M.chrome, 0, 0.855, 0, 0.16).scale.y = 0.155
+  cyl(clapper, silver, 0, 0.835, 0, 0.167, 0.05)
+  orb(clapper, silver, 0, 0.855, 0, 0.16).scale.y = 0.155
   const lines = group(g, 0, 0.46, 0, 'ringing')
   lines.visible = false
   for (const side of [0, PI]) {

@@ -1,4 +1,5 @@
 import { adjustable, rad, rampLength, rampMiddle, size, spheres, tilt } from './parts.js'
+import { facing } from './orientation.js'
 import { definitions } from './packs/registry.js'
 
 const EPS = 1e-7
@@ -26,6 +27,19 @@ const shift = (a, v, d) => ({ x: a.x + v.x * d, y: a.y + v.y * d })
 const delta = (a, b) => ({ x: a.x - b.x, y: a.y - b.y })
 const direction = (angle) => ({ x: Math.cos(angle), y: Math.sin(angle) })
 
+// Ports are local offsets and outward unit vectors. Reflection changes the
+// offset and the direction before either one is rotated into the board.
+function tubePorts(p, center, axis) {
+  const layout = definitions[p.type]?.ports
+  if (!layout) return
+  const sign = facing(p)
+  const rotate = (x, y) => ({ x: sign * x * axis.x - y * axis.y, y: sign * x * axis.y + y * axis.x })
+  return layout.map(([x, y, dx, dy]) => ({
+    point: shift(center, rotate(x, y), 1),
+    outward: rotate(dx, dy),
+  }))
+}
+
 // Use the same pivot and deck thickness as the physics colliders. In particular,
 // the visible supports on a seesaw or starting ramp aren't its running surface.
 function shape(p) {
@@ -35,18 +49,33 @@ function shape(p) {
   let width = p.length ?? w
   let height = h
   if (p.type === 'seesaw') height = 0.24
+  if (p.type === 'skillet') {
+    const [panWidth, panHeight, x, y] = definitions.skillet.colliders[0]
+    width = panWidth
+    height = panHeight
+    center = shift(shift(center, direction(angle), facing(p) * x), direction(angle + Math.PI / 2), y)
+  }
   if (p.type === 'ramp' || p.type === 'tower') {
     center = shift(center, direction(angle + Math.PI / 2), rampMiddle(p.type) - h / 2)
     width = rampLength(p.type)
     height = 0.28
-    angle += tilt(p.type)
+    angle += facing(p) * tilt(p.type)
   }
   const u = direction(angle)
   // A belt flipped to run left still has its supporting face above its center.
   const sign = Math.abs(u.x) < EPS ? -Math.sign(u.y) : Math.sign(u.x)
   const n = { x: -u.y * sign, y: u.x * sign }
   const round = spheres.includes(p.type) || p.type === 'pulley' || p.type === 'gear'
-  return { center, u, n, a: width / 2, b: height / 2, round, rail: adjustable.includes(p.type) }
+  return {
+    center,
+    u,
+    n,
+    a: width / 2,
+    b: height / 2,
+    round,
+    rail: adjustable.includes(p.type),
+    ports: tubePorts(p, center, u),
+  }
 }
 
 function extent(s, axis) {
@@ -129,7 +158,8 @@ function landing(s, base) {
 // Correct a grid placement once, keeping the user's rotation and dimensions.
 // An exact contact may lie between grid lines, so don't round the result.
 export function snapPlacement(p, items, tolerance = 0.19) {
-  if (!(tolerance > 0) || !(adjustable.includes(p.type) || cargo.has(p.type))) return null
+  if (!(tolerance > 0) || !(adjustable.includes(p.type) || cargo.has(p.type) || definitions[p.type]?.ports))
+    return null
   const s = shape(p)
   const neighbors = items
     .filter((q) => q !== p && !definitions[q.type]?.sensor)
@@ -150,6 +180,13 @@ export function snapPlacement(p, items, tolerance = 0.19) {
     best = { x: p.x + move.x, y: p.y + move.y }
   }
   for (const q of neighbors) {
+    if (s.ports) {
+      if (!q.ports) continue
+      for (const mouth of s.ports)
+        for (const other of q.ports)
+          if (dot(mouth.outward, other.outward) < -1 + EPS) consider(delta(other.point, mouth.point), q)
+      continue
+    }
     if (!supports.has(q.type)) continue
     if (!s.rail) consider(landing(s, q), q)
     else if (q.rail || q.type === 'ramp' || q.type === 'tower') {

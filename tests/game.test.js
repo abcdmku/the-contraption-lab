@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ready, Simulation, dt } from '../src/physics.js'
-import { part, parts, dynamic, size } from '../src/parts.js'
+import { part, parts, dynamic, size, spheres } from '../src/parts.js'
+import { flipPart } from '../src/orientation.js'
+import { definitions } from '../src/packs/registry.js'
 import { levels } from '../src/levels.js'
 await ready
 
@@ -19,7 +21,13 @@ function testRun(level, answer) {
     sim.dispose()
   }
 }
-for (const level of levels)
+function reflected(p) {
+  const copy = { ...p, x: -p.x }
+  if (!spheres.includes(copy.type)) flipPart(copy)
+  return copy
+}
+
+for (const level of levels) {
   test(level.title, () => {
     const remaining = { ...level.stock }
     for (const p of level.solution) {
@@ -31,6 +39,15 @@ for (const level of levels)
     assert.equal(testRun(level, level.solution), true, 'Solution failed')
     assert.equal(testRun(level, [...level.solution].reverse()), true, 'Solution depends on insertion order')
   })
+  test(level.title + ' also works reflected left to right', () => {
+    const mirrored = {
+      ...level,
+      fixed: level.fixed.map(reflected),
+      zones: level.zones?.map((z) => ({ ...z, x: -z.x - z.w })),
+    }
+    assert.ok(testRun(mirrored, level.solution.map(reflected)))
+  })
+}
 test('All parts instantiate, simulate and release their physics world', () => {
   for (const type of Object.keys(parts)) {
     const sim = new Simulation([part(type, 0, 0, 0, 6)])
@@ -39,7 +56,12 @@ test('All parts instantiate, simulate and release their physics world', () => {
       const p = sim.nodes[0].body.translation()
       assert.ok(Number.isFinite(p.y))
       assert.equal(p.z, 0)
-      if (dynamic.includes(type) && type !== 'seesaw' && type !== 'blimp')
+      if (
+        dynamic.includes(type) &&
+        type !== 'seesaw' &&
+        type !== 'blimp' &&
+        definitions[type]?.gravity !== 0
+      )
         assert.notEqual(p.y, 6 + size(type)[1] / 2)
     } finally {
       sim.dispose()

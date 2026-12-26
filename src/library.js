@@ -1,6 +1,7 @@
 import './library.css'
 import { icon } from './icons.js'
 import { sound } from './audio.js'
+import { settingsFor } from './settings.js'
 
 // Keep the bins independent of the tray order and saved part identifiers.
 const bins = {
@@ -18,6 +19,15 @@ const bins = {
   Garden: 'rainCloud waterDrop waterWheel waterPump flowerPot',
   Transport: 'truck depot signal drawbridge freightLift',
   Factory: 'smelter sizer weighbridge ramPress brakeRoll',
+  'Walls & floors': 'silverColumn yellowBrick timber reeds glass ice rubber',
+  'Tubes & bends': 'tube elbow funnel halfPipe arch bankRamp',
+  Billiards: 'cueBall stripeBall feltRail pocket poolCue boxingGlove',
+  'Sparks & fuses': 'flint oilLamp detonator remoteBomb sparkler',
+  'Power tools': 'drill vacuum powerSaw electromagnet',
+  'Laser colors': 'greenLaser blueLaser redFilter greenFilter blueFilter prism',
+  Pets: 'fishbowl baitFish curiousCat animalCage',
+  Mechanisms: 'trapDoor springboard bikePump gravityPad',
+  'Timers & more': 'eggTimer hopper metronome coffeeMaker coffeeDrop',
 }
 
 export function choosePart({ panel, parts, thumbnail, select }) {
@@ -26,7 +36,12 @@ export function choosePart({ panel, parts, thumbnail, select }) {
   function file(group, id) {
     if (!unfiled.delete(id)) return
     const [title, , , , detail] = parts[id]
-    entries.push({ id, title, detail, group })
+    const settings = settingsFor(id)
+    const extra = settings.length ? ' Press P to tune.' : ''
+    const terms = [id, settings.length ? 'tunable programmable' : '', ...settings.map((s) => s.label)]
+      .join(' ')
+      .toLowerCase()
+    entries.push({ id, title, detail: detail + extra, group, terms })
   }
   for (const [group, keys] of Object.entries(bins)) {
     for (const key of keys.split(' ')) file(group, key)
@@ -150,9 +165,7 @@ function openLibrary(panel, entries, choose, thumbnail) {
           (item) =>
             item.title.toLowerCase().includes(query) ||
             item.group.toLowerCase().includes(query) ||
-            (puzzles
-              ? item.id + 1 === Number(query.replace(/^#/, ''))
-              : item.id.toLowerCase().includes(query)),
+            (puzzles ? item.id + 1 === Number(query.replace(/^#/, '')) : item.terms.includes(query)),
         )
       : groups.get(group)
     const total = Math.ceil(results.length / pageSize)

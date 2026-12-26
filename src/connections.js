@@ -5,7 +5,18 @@ import { canPower, powerConnections } from './packs/power/rules.js'
 // a lead must be fitted by hand, even if the parts are touching.
 const ranges = {
   switch: { outlet: 2.6 },
-  outlet: { motor: 2.6, mixer: 2.6, lamp: 2.6, bomb: 2.6, jack: 2.6, fan: 0 },
+  outlet: {
+    motor: 2.6,
+    mixer: 2.6,
+    lamp: 2.6,
+    bomb: 2.6,
+    jack: 2.6,
+    fan: 0,
+    drill: 2.6,
+    vacuum: 2.6,
+    powerSaw: 2.6,
+    electromagnet: 2.6,
+  },
   motor: { gear: 4, pulley: 4, jack: 2.7, switch: 2, belt: 0 },
   pulley: { gear: 4, pulley: 4, switch: 2, jack: 0, belt: 0 },
   gear: { gear: 1.85, pulley: 4, switch: 2, jack: 0, belt: 0 },

@@ -16,7 +16,8 @@ function chevron(g, x, y, z, s, m) {
 }
 
 function flipper(g) {
-  const anchor = group(g, -0.99, 0.26, 0, 'arcadeArm')
+  // The whole body follows the physical hinge, including the metal pivot.
+  const anchor = group(g, -0.99, 0.26, 0)
   const layer = (r, width, z, m) => {
     box(anchor, m, 0.99, 0, z, 1.98, 2 * r, width, 0.015)
     for (const x of [0, 1.98]) cyl(anchor, m, x, 0, z, r, width, 'z')
@@ -25,10 +26,10 @@ function flipper(g) {
   layer(0.223, 0.71, 0, M.red)
   layer(0.166, 0.731, 0, M.white)
   for (let i = 0; i < 4; i++) chevron(anchor, 0.55 + 0.35 * i, 0, 0.38, 0.19, M.red)
-  cyl(anchor, M.brass, 1.98, 0, 0.37, 0.119, 0.04, 'z')
-  cyl(anchor, M.chrome, 0, 0, 0.375, 0.185, 0.055, 'z')
-  bolt(anchor, 0, 0, 0.404, 0.113)
-  cyl(g, M.gun, -0.99, 0.26, -0.355, 0.256, 0.16, 'z')
+  cyl(anchor, M.brass, 0, 0, 0.37, 0.119, 0.04, 'z')
+  cyl(anchor, M.chrome, 1.98, 0, 0.375, 0.185, 0.055, 'z')
+  bolt(anchor, 1.98, 0, 0.404, 0.113)
+  cyl(g, M.gun, 0.99, 0.26, -0.355, 0.256, 0.16, 'z')
 }
 
 function plunger(g) {
@@ -127,12 +128,8 @@ export function build(g, type) {
 
 export function animate(n, a, time) {
   const elapsed = time - n.pulse
-  if (a.arcadeArm) {
-    const t = Math.min(1, elapsed / 0.42)
-    a.arcadeArm.rotation.z = 0.53 * Math.min(1, t * 7, (1 - t) * 1.42)
-  }
   if (a.arcadeCap) {
-    const squeeze = n.loaded ? Math.min(1, (time - n.cocked) / 0.25) : Math.max(0, 1 - elapsed / 0.05)
+    const squeeze = n.squeeze ?? 0
     a.arcadeSpring.scale.y = 1 - 0.47 * squeeze
     a.arcadeCap.position.y = 1.52 - 0.44 * squeeze
   }

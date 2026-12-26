@@ -1,4 +1,7 @@
 import { parts, rad, spheres } from './parts.js'
+import { facing } from './orientation.js'
+import { contact } from './contact.js'
+import { inJet } from './airflow.js'
 
 const devices = new Set([
   'spring',
@@ -20,108 +23,145 @@ function pulse(sim, node, sound) {
   if (sound) sim.sound(sound)
 }
 
-// Work in the device's coordinate system. Local X follows the belt or
-// direction of airflow and local Y points out of the spring plate.
+// Unloaded stroke energy, moving plate mass, elastic return of the impact.
+const pads = {
+  spring: { energy: 630, plateMass: 14, restitution: 0.2 },
+  trampoline: { energy: 32, plateMass: 4, restitution: 1.025 },
+  bumper: { energy: 62.5, plateMass: 0.8, restitution: 0.65 },
+}
+
+// A corner landing tips the load. For nearly parallel faces, distribute
+// pressure across the overlap instead of using a single arbitrary vertex.
+function leverArm(m, n, { point, normal }, com) {
+  if (spheres.includes(n.type)) return 0
+  const tangent = (p) => (p.x - com.x) * normal.y - (p.y - com.y) * normal.x
+  const q = n.body.rotation()
+  const angle = 2 * Math.atan2(q.z, q.w) - Math.atan2(normal.y, normal.x)
+  const corner = Math.min(1, Math.max(0, Math.abs(Math.sin(2 * angle)) - 0.002) * 5)
+  const flatBase = n.type === 'weight' && Math.sin(angle) < -0.99
+  if (corner === 1 || (n.body.numColliders() > 1 && !flatBase)) return tangent(point)
+  const offset = tangent(m.body.translation())
+  const limit = parts[m.type][Math.abs(normal.y * m.c - normal.x * m.s) > 0.5 ? 1 : 2] / 2
+  const span = parts[n.type][Math.abs(Math.sin(angle)) > 0.5 ? 1 : 2] / 2
+  const mid = (Math.max(-span, offset - limit) + Math.min(span, offset + limit)) / 2
+  return mid + (tangent(point) - mid) * corner
+}
+
+// Only the velocity along the contact normal changes. The effective mass
+// at the point of impact accounts for rotation and a seesaw's fixed axle.
+function rebound(m, n, hit) {
+  const b = n.body,
+    { normal } = hit,
+    com = b.worldCom(),
+    arm = leverArm(m, n, hit, com)
+  const inverseMass = (n.type === 'seesaw' ? 0 : b.invMass()) + arm * arm * b.effectiveWorldInvInertia().m33
+  if (inverseMass < 0.001) return false
+  const mass = 1 / inverseMass
+  const point = xy(com.x + arm * normal.y, com.y - arm * normal.x)
+  const v = b.velocityAtPoint(point)
+  const closing = -v.x * normal.x - v.y * normal.y
+  if (closing < -0.12) return false
+  const { energy, plateMass, restitution } = pads[m.type]
+  const speed = Math.sqrt(
+    (2 * energy * (m.strength ?? 1)) / (plateMass + mass) + (restitution * closing) ** 2,
+  )
+  const impulse = mass * (Math.min(21, speed) + closing)
+  b.applyImpulseAtPoint(xy(impulse * normal.x, impulse * normal.y), point, true)
+  return true
+}
+
+// Local X follows the belt or airflow. Local Y points out of the plate
+// and stays put when a part is mirrored horizontally.
 function interact(sim, dt, m, c, s) {
-  if (m.type === 'fan' && m.wired && !m.active) return
-  const origin = m.body.translation()
+  if ((m.type === 'fan' || m.type === 'belt') && m.wired && !m.active) return
+  const origin = m.body.translation(),
+    f = facing(m),
+    ax = f * c,
+    ay = f * s
   const hw = (m.length || parts[m.type][1]) / 2,
     hh = parts[m.type][2] / 2
   for (const n of sim.loose) {
-    if (n.spent || n.type === 'seesaw') continue
+    if (n.spent || n.inLauncher || !n.body.isEnabled()) continue
     const b = n.body,
       p = b.translation(),
       dx = p.x - origin.x,
       dy = p.y - origin.y
-    const x = dx * c + dy * s,
+    const x = dx * ax + dy * ay,
       y = dy * c - dx * s
     const v = b.linvel(),
-      vx = v.x * c + v.y * s,
-      vy = v.y * c - v.x * s
-    const push = (along, normal) =>
-      b.setLinvel(xy(v.x + along * c - normal * s, v.y + along * s + normal * c), true)
+      vx = v.x * ax + v.y * ay
+    const push = (delta) => b.applyImpulse(xy(delta * b.mass() * ax, delta * b.mass() * ay), true)
     if (m.type === 'fan') {
-      if (x > 0 && x < 7 && Math.abs(y - 0.23) < 1 + x * 0.085 && vx < 15) {
-        const force = (20 - 2.2 * x) / Math.max(0.22, b.mass())
-        push(Math.min(15 - vx, force * dt), 0)
+      if (vx < 15 && inJet(sim, m, n, p)) {
+        const force = ((m.strength ?? 1) * (20 - 2.2 * x)) / Math.max(0.22, b.mass())
+        push(Math.min(15 - vx, force * dt))
       }
       continue
     }
     if (m.type === 'magnet') {
       if (n.type !== 'steel' && n.type !== 'weight') continue
-      const r = Math.hypot(x, y)
-      if (r > 0.02 && r < 5) {
-        const k = (dt * 42) / ((r + 0.45) * r)
-        push(-k * x, -k * y)
+      // Sum the attraction to the two exposed ends of the horseshoe.
+      for (const pole of [-0.417, 0.417]) {
+        const u = 0.73 - x,
+          w = pole - y,
+          r = Math.hypot(u, w)
+        if (r < 0.02 || r > 5) continue
+        const k = (dt * 58) / ((r + 0.45) * r)
+        b.applyImpulse(xy((u * ax - w * s) * k, (u * ay + w * c) * k), true)
       }
       continue
     }
-    // Compare gap against one step of approach so even fast impacts trigger.
-    let rx = parts[n.type][1] / 2,
-      ry = parts[n.type][2] / 2
-    if (!spheres.includes(n.type)) {
-      const q = b.rotation(),
-        a = 2 * Math.atan2(q.z, q.w) - rad(m.angle)
-      const co = Math.abs(Math.cos(a)),
-        si = Math.abs(Math.sin(a))
-      const w = rx,
-        h = ry
-      rx = w * co + h * si
-      ry = w * si + h * co
-    }
-    const gapX = Math.abs(x) - hw - rx,
-      gapY = Math.abs(y) - hh - ry
-    // A ball near a corner should not trigger a switch until its round
-    // surface reaches the switch, even when its bounding box overlaps.
-    const touching = spheres.includes(n.type)
-      ? Math.hypot(Math.max(0, Math.abs(x) - hw), Math.max(0, Math.abs(y) - hh)) <=
-        rx + 0.02 + dt * Math.hypot(vx, vy)
-      : gapX <= 0.02 + dt * Math.abs(vx) && gapY <= 0.02 + dt * Math.abs(vy)
-    const onFace = Math.abs(x) <= hw + 0.04 && gapY > -0.1 && gapY <= 0.02 + dt * Math.abs(vy)
+    const hit = contact(m.body.collider(0), n, Math.max(Math.abs(x) - hw, Math.abs(y) - hh), dt)
+    if (!hit) continue
+    const face = hit.normal.y * c - hit.normal.x * s
     const ready = sim.time - m.pulse > 0.17
     switch (m.type) {
       case 'spring':
       case 'trampoline':
-        if (onFace && y > 0 && vy <= 0.12 && ready) {
-          const speed = m.type === 'spring' ? 9.6 : Math.max(4.5, -vy * 1.07)
-          push(0, Math.min(speed, 21) - vy)
-          pulse(sim, m, 'boing')
-        }
+      case 'bumper':
+        if (ready && (face > 0.99 || m.type === 'bumper') && rebound(m, n, hit)) pulse(sim, m, 'boing')
         break
       case 'belt':
-        // A belt can be turned through 180 degrees to run right-to-left.
-        if (onFace && (!m.wired || m.active)) push(4.75 - vx, 0)
-        break
-      case 'bumper':
-        if (touching && ready) {
-          const r = Math.max(0.01, Math.hypot(x, y))
-          push((9 * x) / r - vx, (9 * y) / r - vy)
-          pulse(sim, m, 'boing')
+        // Slats grip on landing, then the drive has finite torque to move
+        // the load. A heavy weight takes longer to catch up with the belt.
+        if (Math.abs(face) > 0.99) {
+          const slip = 4.75 * (m.strength ?? 1) * (m.driveSign ?? 1) - vx
+          const traction = (65 * dt) / (0.7 + b.mass()) + 1.4 * Math.max(0, hit.closing)
+          push(Math.max(-traction, Math.min(traction, slip)))
         }
         break
       case 'button':
-        if (touching && !m.active) {
+        if (!m.active) {
           sim.open = true
           pulse(sim, m, 'switch')
         }
         break
       case 'dynamite':
-        if (touching && Math.hypot(vx, vy) > 0.8) {
+        if (hit.closing > 0.8) {
           pulse(sim, m)
           sim.explode(m)
           return
         }
         break
       case 'bell':
-        if (touching && ready && Math.hypot(vx, vy) > 0.35) pulse(sim, m, 'bell')
+        if (ready && hit.closing > 0.35) pulse(sim, m, 'bell')
         break
       case 'horn':
-        if (touching && x < 0 && ready && Math.hypot(vx, vy) > 0.35) pulse(sim, m, 'squeak')
-        if (x > hw && x < 5 && Math.abs(y) < 0.45 + x * 0.15 && sim.time - m.pulse < 0.17 && vx < 14)
-          push(Math.min(14 - vx, (dt * 40) / Math.max(0.25, b.mass())), 0)
+        if (x < 0 && ready && hit.closing > 0.35) pulse(sim, m, 'squeak')
         break
     }
   }
+  // Deliver a blast in the same tick even if the receiver was added first.
+  if (m.type === 'horn' && sim.time - m.pulse < 0.17)
+    for (const n of sim.loose) {
+      if (n.spent || n.inLauncher || !n.body.isEnabled()) continue
+      const b = n.body
+      if (!inJet(sim, m, n, b.translation())) continue
+      const v = b.linvel(),
+        vx = v.x * ax + v.y * ay
+      const impulse = b.mass() * Math.min(14 - vx, (dt * 40) / Math.max(0.25, b.mass()))
+      if (impulse > 0) b.applyImpulse(xy(ax * impulse, ay * impulse), true)
+    }
 }
 
 export function drive(sim, dt) {
@@ -135,11 +175,11 @@ export function drive(sim, dt) {
         if (sim.open) {
           if (!n.active) pulse(sim, n)
           const dy = Math.min(3, 9 * (sim.time - n.pulse))
-          n.body.setNextKinematicTranslation(xy(n.x, n.y + parts.gate[2] / 2 - dy))
+          n.body.setNextKinematicTranslation(xy(n.x + s * dy, n.y + parts.gate[2] / 2 - c * dy))
         }
         break
       case 'rotor': {
-        const t = (a + sim.time * 3.7) / 2
+        const t = (a + facing(n) * sim.time * 3.7 * (n.strength ?? 1)) / 2
         n.body.setNextKinematicRotation({ x: 0, y: 0, z: Math.sin(t), w: Math.cos(t) })
         break
       }
@@ -157,8 +197,8 @@ export function drive(sim, dt) {
         const v = n.body.linvel(),
           q = n.body.rotation(),
           heading = 2 * Math.atan2(q.z, q.w)
-        const f = Math.cos(heading),
-          g = Math.sin(heading)
+        const f = facing(n) * Math.cos(heading),
+          g = facing(n) * Math.sin(heading)
         const thrust = Math.max(0, 4 - v.x * f - v.y * g) * 2 * dt
         n.body.setLinvel(xy(v.x + thrust * f, v.y + thrust * g), true)
         break
@@ -169,7 +209,15 @@ export function drive(sim, dt) {
           const pos = n.body.translation()
           if (n.type === 'cannon') {
             pulse(sim, n, 'boom')
-            sim.spawn('baseball', pos.x + 1.35 * c - 0.34 * s, pos.y + 1.35 * s + 0.34 * c, 12 * c, 12 * s)
+            const ax = facing(n) * c,
+              ay = facing(n) * s
+            sim.spawn(
+              'baseball',
+              pos.x + 1.35 * ax - 0.34 * s,
+              pos.y + 1.35 * ay + 0.34 * c,
+              12 * (n.strength ?? 1) * ax,
+              12 * (n.strength ?? 1) * ay,
+            )
           } else {
             pulse(sim, n, 'switch')
             sim.spawn('superball', pos.x + 1.13 * s, pos.y - 1.13 * c, 1.6 * s, -1.6 * c)

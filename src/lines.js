@@ -3,7 +3,8 @@ import { V } from './shapes.js'
 import { standard } from './materials.js'
 import { size, rad } from './parts.js'
 import { canLink, gearsMesh, outputKind } from './connections.js'
-import { seesawAnchor } from './rope.js'
+import { ropeLine } from './rope.js'
+import { facing } from './orientation.js'
 
 const axis = V(0, 1, 0)
 const cylinder = new T.CylinderGeometry(1, 1, 1, 9)
@@ -75,6 +76,7 @@ class Segments {
 }
 
 function local(p, x, y, z) {
+  x *= facing(p)
   const h = size(p.type)[1],
     a = rad(p.angle ?? 0)
   const c = Math.cos(a),
@@ -89,25 +91,31 @@ function terminal(p, peer, sockets) {
   const dy = peer.y + size(peer.type)[1] / 2 - p.y - h / 2,
     dx = peer.x - p.x
   const a = rad(p.angle ?? 0)
-  const side = dx * Math.cos(a) + dy * Math.sin(a) < 0 ? -1 : 1
+  const side = facing(p) * (dx * Math.cos(a) + dy * Math.sin(a)) < 0 ? -1 : 1
   const above = dy * Math.cos(a) - dx * Math.sin(a) > 0
   switch (p.type) {
     case 'outlet': {
       const preferred = above ? 1 : -1
       const side = sockets.get(p) === preferred ? -preferred : preferred
       sockets.set(p, side)
-      return local(p, 0, 0.675 + side * 0.299, 0.214)
+      return local(p, 0.166, 0.675 + side * 0.299, 0.214)
     }
     case 'lamp':
       return local(p, 0.292 * side, 0.093, 0.38)
     case 'fan':
-      return local(p, 0.278 * side, 0.209, 0.62)
+      return local(p, 0.278 * side, 0.122, 0.62)
+    case 'drill':
+    case 'vacuum':
+    case 'powerSaw':
+      return local(p, -0.74, 0.22, 0.37)
+    case 'electromagnet':
+      return local(p, -0.74, 0.22, 0.51)
     case 'motor':
       return local(p, side > 0 ? 0.393 : 0.173, 1.53, -0.05)
     case 'switch':
       return local(p, -0.298, 0.131, 0.42)
     case 'mixer':
-      return local(p, 0.52, 0.243, 0.368)
+      return local(p, -0.52, 0.243, 0.368)
     case 'jack':
       return local(p, 0.78 * side, 0.098, 0.65)
     case 'bomb':
@@ -219,36 +227,9 @@ function beltPath(p, q) {
   return points
 }
 
-function tiePoint(item, node, peer) {
-  if (item.type === 'seesaw') return V().copy(seesawAnchor(item, peer, node?.body))
-  const pos = node ? V().copy(node.body.translation()) : local(item, 0, size(item.type)[1] / 2, 0)
-  if (item.type === 'weight') {
-    const q = node?.body.rotation()
-    const angle = q ? 2 * Math.atan2(q.z, q.w) : rad(item.angle ?? 0)
-    pos.x -= Math.sin(angle) * 0.43
-    pos.y += Math.cos(angle) * 0.43
-    pos.z = 0.019
-  } else if (item.type !== 'pulley') pos.z = size(item.type)[2] / 2
-  return pos
-}
-
-// A guide takes the rope on its outside edge. The sign of its bend picks the
-// winding direction. Opposite signs on adjacent guides give a crossed span.
-function guideRadius(points, i) {
-  if (i === 0 || i === points.length - 1) return 0
-  const a = points[i - 1],
-    b = points[i],
-    c = points[i + 1]
-  return ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > 0 ? -1 : 1) * 0.372
-}
-
-function rim(center, r, angle) {
-  return V(center.x + r * Math.cos(angle), center.y + r * Math.sin(angle), center.z)
-}
-
 // Match the acceleration and gear reversals in electricMotion.
 function beltTravel(source, age) {
-  return (source.driveSign ?? 1) * 2.9 * (age - (1 - Math.exp(-10 * age)) / 10)
+  return (source.driveSign ?? facing(source)) * 2.9 * (age - (1 - Math.exp(-10 * age)) / 10)
 }
 
 // Small broken rays show where the torch spreads or the lens focuses.
@@ -347,54 +328,14 @@ export class Lines {
   }
 
   drawRopes(sim) {
-    const lines = sim?.rig.lines()
-    let active = 0
-    for (const link of this.links) {
-      if (link.length < 2 || link.some((j) => !this.items[j])) continue
-      if (sim && link.some((j) => sim.nodes[j].spent)) continue
-      const anchors = link.map((j, i) =>
-        tiePoint(this.items[j], sim?.nodes[j], this.items[link[i ? i - 1 : 1]]),
-      )
-      const samples = lines?.[active++]
-      const steps = samples ? (samples.length - 1) / (anchors.length - 1) : 1
-      let angle = 0
-      for (let j = 1; j < anchors.length; j++) {
-        const p = anchors[j - 1],
-          q = anchors[j]
-        const r = guideRadius(anchors, j - 1),
-          s = guideRadius(anchors, j)
-        const dx = q.x - p.x,
-          dy = q.y - p.y,
-          d = Math.hypot(dx, dy)
-        const startAngle = angle
-        angle = Math.atan2(dy, dx) + Math.acos(T.MathUtils.clamp((r - s) / Math.max(d, 0.001), -1, 1))
-        const a = rim(p, r, angle),
-          b = rim(q, s, angle)
-        if (r) {
-          // A tight U-turn wraps farther than a semicircle. Taking only the
-          // shortest arc would put the cord underneath the wheel.
-          const direction = -Math.sign(r)
-          const turn =
-            direction * T.MathUtils.euclideanModulo(direction * (angle - startAngle), 2 * Math.PI)
-          const arcs = Math.ceil(Math.abs(turn) * 5)
-          let prev = rim(p, r, startAngle)
-          for (let k = 1; k <= arcs; k++) {
-            const edge = rim(p, r, startAngle + (turn * k) / arcs)
-            this.rope.rod(prev, edge, 0.043, rope)
-            prev = edge
-          }
-        }
-        this.a.copy(a)
-        for (let k = 1; k <= steps; k++) {
-          const end = this.b.lerpVectors(a, b, k / steps)
-          if (samples) {
-            const start = (j - 1) * steps
-            end.y +=
-              samples[start + k].y - T.MathUtils.lerp(samples[start].y, samples[start + steps].y, k / steps)
-          }
-          this.rope.rod(this.a, end, 0.043, rope)
-          this.a.copy(end)
-        }
+    const lines = sim
+      ? sim.rig.lines()
+      : this.links
+          .filter((link) => link.length >= 2 && link.every((i) => this.items[i]))
+          .map((link) => ropeLine(link.map((i) => this.items[i])))
+    for (const points of lines) {
+      for (let i = 1; i < points.length; i++) {
+        this.rope.rod(this.a.copy(points[i - 1]), this.b.copy(points[i]), 0.043, rope)
       }
     }
     this.rope.finish()

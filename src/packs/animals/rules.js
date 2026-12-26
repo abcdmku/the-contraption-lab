@@ -1,3 +1,5 @@
+import { facing } from '../../orientation.js'
+
 function lightUp(node, sim, sound) {
   if (node.active) return
   node.active = true
@@ -8,13 +10,47 @@ function lightUp(node, sim, sound) {
 // A mouse can arrive from either direction. Park it in the wheel or doorway,
 // keeping the body still while the tires and key are animated separately.
 function park(mouse, device) {
-  const p = device.body.translation()
+  const p = device.body.translation(),
+    depth = device.type === 'mouseWheel' ? 0.52 : 0.39
   mouse.parked = device.type
   mouse.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
-  mouse.body.setTranslation({ x: p.x, y: p.y - (device.type === 'mouseWheel' ? 0.52 : 0.39), z: 0 }, true)
+  mouse.body.setTranslation({ x: p.x + device.s * depth, y: p.y - device.c * depth, z: 0 }, true)
+  mouse.body.setRotation(device.body.rotation(), true)
   mouse.body.setEnabledTranslations(false, false, false, true)
   mouse.body.setGravityScale(0, true)
   mouse.body.setEnabled(false)
+}
+
+// Only the two tires can drive the wind-up mechanism. Use the supporting
+// surface's tangent and motion so a jump coasts and a loose board recoils.
+function traction(n, sim, dt) {
+  const body = n.body
+  let track
+  for (let i = 1; i <= 2; i++) {
+    const tire = body.collider(i)
+    sim.world.contactPairsWith(tire, (floor) => {
+      sim.world.contactPair(tire, floor, (contact, flipped) => {
+        if (!contact.numSolverContacts()) return
+        const normal = contact.normal(),
+          direction = flipped ? 1 : -1
+        const tx = direction * normal.y,
+          ty = -direction * normal.x
+        if (tx <= (track?.tx ?? 0.5)) return
+        track = { tx, ty, point: contact.solverContactPoint(0), floor: floor.parent() }
+      })
+    })
+  }
+  if (!track) return
+  const { tx, ty, point, floor } = track
+  const v = body.linvel(),
+    surface = floor.velocityAtPoint(point),
+    relative = (v.x - surface.x) * tx + (v.y - surface.y) * ty
+  const drive = facing(n) * n.facing
+  if (drive * relative >= 3.4) return
+  const impulse = body.mass() * drive * Math.min(15 * dt, 3.4 - drive * relative)
+  body.applyImpulse({ x: tx * impulse, y: ty * impulse, z: 0 }, true)
+  if (floor.isDynamic())
+    floor.applyImpulseAtPoint({ x: -tx * impulse, y: -ty * impulse, z: 0 }, point, true)
 }
 
 function driveMouse(n, sim, dt) {
@@ -22,11 +58,15 @@ function driveMouse(n, sim, dt) {
   const body = n.body
   if (!n.facing) {
     n.facing = n.c < 0 ? -1 : 1
-    body.setEnabledRotations(false, false, false, true)
-    body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true)
+    // Older machines turned the mouse around by rotating it half a turn.
+    // Keep that heading, but let both tires follow the actual slope.
+    if (n.facing < 0) {
+      const half = (n.a + Math.PI) / 2
+      body.setRotation({ x: 0, y: 0, z: Math.sin(half), w: Math.cos(half) }, true)
+    }
+    body.setAngularDamping(3)
   }
-  const p = body.translation(),
-    v = body.linvel()
+  const p = body.translation()
   let nearest = Infinity
   for (const cheese of sim.nodes) {
     if (cheese.type !== 'cheddar' || cheese.active) continue
@@ -42,34 +82,50 @@ function driveMouse(n, sim, dt) {
     }
     if (Math.abs(dx) < nearest && Math.abs(dx) > 0.1) {
       nearest = Math.abs(dx)
-      n.facing = Math.sign(dx)
+      // The model already mirrors the toy, so this turn is relative to it.
+      n.facing = facing(n) * Math.sign(dx)
     }
   }
-  const steering = Math.max(-15 * dt, Math.min(15 * dt, n.facing * 3.4 - v.x))
-  body.setLinvel({ x: v.x + steering, y: v.y, z: 0 }, true)
+  traction(n, sim, dt)
 }
 function findMouse(n, sim, xRange, yRange, dy = 0) {
   const p = n.body.translation()
   return sim.loose.find((m) => {
     if (m.type !== 'clockMouse' || m.parked || m.spent) return false
-    const q = m.body.translation()
-    return Math.abs(p.x - q.x) < xRange && Math.abs(p.y + dy - q.y) < yRange
+    const q = m.body.translation(),
+      dx = q.x - p.x,
+      height = q.y - p.y
+    return Math.abs(n.c * dx + n.s * height) < xRange && Math.abs(n.c * height - n.s * dx - dy) < yRange
   })
 }
-function spring(n, sim) {
-  const m = findMouse(n, sim, 0.8, 0.18, 0.97)
-  if (!m || sim.time - n.pulse < 0.32 || m.body.linvel().y > 0.15) return
-  n.pulse = sim.time
-  lightUp(n, sim)
-  sim.sound('boing')
-  m.body.setLinvel({ x: (m.facing || 1) * 3.4, y: 9.4, z: 0 }, true)
+function spring(n, sim, dt) {
+  if (sim.time - n.pulse < 0.32) return
+  const plate = n.body.collider(0)
+  for (const m of sim.loose) {
+    if (m.type !== 'clockMouse' || m.parked || m.spent) continue
+    const v = m.body.linvel(),
+      speed = n.c * v.y - n.s * v.x
+    if (speed > 0.15) continue
+    for (let i = 0; i < m.body.numColliders(); i++) {
+      const hit = plate.contactCollider(m.body.collider(i), 0.015 + dt * Math.max(0, -speed))
+      if (!hit || hit.normal1.y * n.c - hit.normal1.x * n.s < 0.9) continue
+      n.pulse = sim.time
+      lightUp(n, sim)
+      sim.sound('boing')
+      // Release stored spring energy along the cushion normal. Preserve
+      // the full sideways speed and a fraction of the incoming energy.
+      const impulse = m.body.mass() * (Math.hypot(9.4, speed * 0.45) - speed)
+      m.body.applyImpulse({ x: -n.s * impulse, y: n.c * impulse, z: 0 }, true)
+      return
+    }
+  }
 }
 function wheel(n, sim) {
   if (n.active) return
   const mouse = findMouse(n, sim, 0.72, 0.95)
   if (!mouse) return
   park(mouse, n)
-  n.spin = mouse.facing || 1
+  n.spin = facing(n) * facing(mouse) * (mouse.facing || 1)
   lightUp(n, sim, 'motor')
   for (const node of n.powerOutputs) lightUp(node, sim, 'zap')
 }
@@ -85,7 +141,10 @@ export const definitions = {
     part: ['Wind-up mouse', 1.24, 0.9, 0.71, 'Runs on wheels. Flip to start left. Follows nearby cheese.'],
     dynamic: true,
     density: 0.57,
-    friction: 0.14,
+    // The drive above supplies wheel traction. Leave only rolling resistance
+    // here so rough tracks do not treat the tires like a sliding block.
+    friction: 0.02,
+    frictionRule: 'min',
     restitution: 0,
     step: driveMouse,
     // The chamfers at the wheel contacts prevent catching on seams between two tracks.

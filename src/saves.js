@@ -1,4 +1,5 @@
 import { canLink } from './connections.js'
+import { applySettings } from './settings.js'
 import { free } from './levels.js'
 import { adjustable, dynamic, part, parts } from './parts.js'
 
@@ -16,7 +17,8 @@ function check(ok, field) {
 function readParts(build, level) {
   check(Array.isArray(build) && build.length + level.fixed.length <= 180, 'size')
   const left = { ...level.stock }
-  return build.map(({ type, x, y, z, angle, length }) => {
+  return build.map((item) => {
+    const { type, x, y, z, angle, length, flipped } = item
     check(
       typeof type === 'string' &&
         Object.hasOwn(parts, type) &&
@@ -36,6 +38,9 @@ function readParts(build, level) {
       'position',
     )
     const p = part(type, x, 0, angle, y)
+    check(flipped === undefined || typeof flipped === 'boolean', 'reflection')
+    if (flipped) p.flipped = true
+    if (level === free) applySettings(p, item)
     if (length != null) {
       check(adjustable.includes(type) && Number.isFinite(length) && length >= 0.5 && length <= 19, 'length')
       p.length = length

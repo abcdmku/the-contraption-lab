@@ -4,6 +4,9 @@ import './style.css'
 import * as view from './view.js'
 import { parts, part, size, dynamic, adjustable, footprint, spheres } from './parts.js'
 import { icon, stippling } from './icons.js'
+import { trayGrid, traySizer, trayIconScale } from './tray.js'
+import { flipPart } from './orientation.js'
+import { applySettings, settingsFor } from './settings.js'
 import { Simulation, ready, dt } from './physics.js'
 import { canLink, leads } from './connections.js'
 import { snapPlacement, blockedBy } from './snap.js'
@@ -20,6 +23,7 @@ favicon.rel = 'icon'
 favicon.href = icon('hammer')
 document.head.append(favicon)
 $('objective').style.setProperty('--stippling', stippling())
+$('tray-grip').style.setProperty('--grip-icon', 'url(' + icon('arrows-left-right') + ')')
 function sprite(btn, name) {
   btn.innerHTML = '<img src="' + icon(name) + '" alt="">'
 }
@@ -34,7 +38,7 @@ let index = 0,
   joining = false,
   undo = [],
   redo = [],
-  page = 0,
+  firstPart = 0,
   slots = 5
 let selected = -1,
   pending = null,
@@ -65,6 +69,7 @@ const save = (key, v) => {
     toast('Browser storage full or unavailable. Use Save machine to keep a copy.', 5000)
   }
 }
+const drawer = traySizer($('tray'), $('tray-grip'), read, save)
 const puzzleIds = levels.map(puzzleId)
 function resolveIndex(value) {
   if (value === -1 || value === puzzleId(free)) return -1
@@ -130,7 +135,7 @@ function load(i) {
   else if ($('run').classList.contains('running')) resetView()
   panel.close()
   drag = null
-  page = 0
+  firstPart = 0
   watch = -1
   index = i === -1 ? -1 : (i + levels.length) % levels.length
   level = index === -1 ? free : levels[index]
@@ -178,22 +183,44 @@ function load(i) {
 function available(t) {
   return level.stock[t] - items.slice(level.fixed.length).filter((p) => p.type === t).length
 }
-function inventory() {
+function turnPage(direction) {
+  const pages = Math.ceil(Object.keys(level.stock).length / slots)
+  firstPart = ((Math.floor(firstPart / slots) + direction + pages) % pages) * slots
+  inventory()
+}
+function inventory(resizing = false) {
   const types = Object.keys(level.stock)
-  slots =
-    level === free
-      ? Math.max(4, Math.min(8, Math.floor(tray.clientHeight / 76)))
-      : Math.min(5, types.length)
+  const bottom = drawer.bottom()
+  const { columns, rows, expanded } = trayGrid(
+    tray.clientWidth,
+    tray.clientHeight,
+    types.length,
+    bottom,
+    level === free,
+  )
+  if (
+    resizing &&
+    slots === columns * rows &&
+    tray.style.getPropertyValue('--columns') === String(columns) &&
+    $('tray').classList.contains('expanded') === expanded
+  )
+    return
+  $('tray').classList.toggle('expanded', expanded)
+  slots = rows * columns
+  // Anchor on a part, since the page containing it changes while dragging.
+  const page = Math.floor(firstPart / slots)
   const pages = Math.ceil(types.length / slots)
-  page = (page + pages) % pages
   $('pages').hidden = pages === 1
-  tray.style.setProperty('--slots', slots)
+  $('page-number').textContent = page + 1 + ' / ' + pages
+  tray.style.setProperty('--columns', columns)
+  tray.style.setProperty('--rows', rows)
   tray.replaceChildren()
   for (const t of types.slice(page * slots, (page + 1) * slots)) {
     const btn = document.createElement('button')
     const n = available(t)
     btn.className = 'part'
     btn.dataset.type = t
+    btn.style.setProperty('--icon-scale', trayIconScale(size(t)))
     btn.classList.toggle('on', pending === t)
     btn.disabled = n <= 0 || !!sim
     btn.title = parts[t][0] + ' • ' + parts[t][4]
@@ -246,7 +273,9 @@ function context() {
   if (!spheres.includes(p.type)) {
     action('arrow-counter-clockwise', 'Rotate left (Q)', () => rotate(15))
     action('arrow-clockwise', 'Rotate right (R)', () => rotate(-15))
-    action('arrows-left-right', 'Flip (X)', () => rotate(180))
+    action('arrows-left-right', 'Flip horizontally (X)', flip)
+    c.lastElementChild.setAttribute('aria-pressed', !!p.flipped)
+    c.lastElementChild.classList.toggle('on', !!p.flipped)
   }
   if (adjustable.includes(p.type)) {
     for (const s of [-1, 1])
@@ -255,6 +284,7 @@ function context() {
       )
   }
   if (level === free) {
+    if (settingsFor(p.type).length) action('settings', 'Tune part (P)', tunePart)
     action('copy', 'Duplicate part (D)', duplicate)
     if (Object.keys(parts).some((t) => canLink(p.type, t)))
       action('plug', 'Connect wire or drive belt (C)', () => startRope(true))
@@ -319,7 +349,8 @@ function tie(i) {
     toast('Click a part to finish the connection. Esc cancels.')
     return
   }
-  if (tether.includes(i)) {
+  const tieHere = !joining && tether.length > 1 && i === tether.at(-1)
+  if (tether.includes(i) && !tieHere) {
     toast('Pick a different part. Esc cancels.')
     return
   }
@@ -350,21 +381,21 @@ function tie(i) {
       note = pair.kind === 'wire' ? 'Wire attached.' : 'Drive belt attached.'
     }
   } else {
-    if (items[i].type === 'pulley') {
+    if (items[i].type === 'pulley' && !tieHere) {
       tether.push(i)
       view.previewLead(items, tether)
-      toast('Rope over pulley. Click the next part.')
+      toast('Click the next part, or click this pulley again to tie here.')
       return
     }
     if (![from, i].some((k) => dynamic.includes(items[k].type))) {
       toast('One end of the rope needs a moving part.')
       return
     }
-    if (links.length >= 180 || links.reduce((n, path) => n + path.length - 1, tether.length) > 2048) {
+    const path = tieHere ? [...tether] : [...tether, i]
+    if (links.length >= 180 || links.reduce((n, row) => n + row.length - 1, path.length - 1) > 2048) {
       toast('Out of rope.')
       return
     }
-    const path = [...tether, i]
     if (
       links.some(
         (row) =>
@@ -454,6 +485,9 @@ function rotate(n) {
     p.angle = ((p.angle + n + 540) % 360) - 180
   })
 }
+function flip() {
+  if (item() && !spheres.includes(item().type)) edit(flipPart)
+}
 function history(from, to) {
   if (!from.length || sim || drag) return
   to.push(undoable())
@@ -465,6 +499,7 @@ function arm(t) {
   if (sim || !available(t)) return
   selected = -1
   pending = pending === t ? null : t
+  if (pending) firstPart = Object.keys(level.stock).indexOf(t)
   tether = []
   view.previewLead(items, [])
   refresh()
@@ -514,8 +549,11 @@ function movePiece(e) {
           Math.hypot(a.x - p.x, a.y - p.y) < 0.6 &&
           !items.some((o) => o !== p && o.type === a.type && Math.hypot(a.x - o.x, a.y - o.y) < 0.01),
       )
-    if (target) Object.assign(p, target)
-    else if (level === free) Object.assign(p, snapPlacement(p, items) ?? {})
+    if (target) {
+      delete p.flipped
+      delete p.length
+      Object.assign(p, target)
+    } else if (level === free) Object.assign(p, snapPlacement(p, items) ?? {})
   }
   view.arrange(items)
   view.mark(p, true, blockedBy(p, items))
@@ -523,6 +561,7 @@ function movePiece(e) {
 function cancelDrag() {
   $('tray').classList.remove('return')
   if (!drag) return
+  if (drag.mode === 'tray') drag.cancel()
   const before = drag.before
   drag = null
   if (before) restore(before)
@@ -530,6 +569,12 @@ function cancelDrag() {
 function pointDown(e) {
   unlock()
   touch = e.pointerType === 'touch'
+  if (drag?.mode === 'tray') return
+  if (e.target === $('tray-grip') && !panel.open && !drag && e.button === 0) {
+    e.preventDefault()
+    drag = drawer.start(e)
+    return
+  }
   if (
     !panel.open &&
     touch &&
@@ -553,6 +598,7 @@ function pointDown(e) {
   if (panel.open || drag) return
   const btn = e.target.closest('#shelf .part')
   if (!btn && e.target !== canvas) return
+  if (document.activeElement === $('tray-grip')) $('tray-grip').blur()
   e.preventDefault()
   document.body.setPointerCapture(e.pointerId)
   const x = e.clientX,
@@ -617,7 +663,8 @@ function pointMove(e) {
     return
   }
   if (!drag || e.pointerId !== drag.id) return
-  if (drag.mode === 'inventory') {
+  if (drag.mode === 'tray') drag.move(e)
+  else if (drag.mode === 'inventory') {
     if (overBoard(e)) create(drag.type, e)
   } else if (drag.mode === 'piece') {
     if (!drag.fresh && !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < (touch ? 10 : 3))
@@ -640,6 +687,7 @@ function pointUp(e) {
   }
   if (!drag || e.pointerId !== drag.id) return
   const d = drag
+  if (d.mode === 'tray') d.move(e, true)
   if (d.mode === 'inventory' && overBoard(e)) {
     create(d.type, e)
     if (drag) pointUp(e)
@@ -667,7 +715,12 @@ function pointUp(e) {
 document.addEventListener('pointerdown', pointDown)
 document.addEventListener('pointermove', pointMove)
 document.addEventListener('pointerup', pointUp)
-document.addEventListener('pointercancel', cancelDrag)
+document.addEventListener('pointercancel', (e) => {
+  if (drag?.mode !== 'tray' || drag.id === e.pointerId) cancelDrag()
+})
+$('tray-grip').onlostpointercapture = (e) => {
+  if (drag?.mode === 'tray' && drag.id === e.pointerId) cancelDrag()
+}
 window.addEventListener('blur', cancelDrag)
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onwheel = (e) => {
@@ -684,9 +737,8 @@ tray.onwheel = (e) => {
     lastScroll = now
     scrollDistance += e.deltaY * (e.deltaMode ? 32 : 1)
     if (Math.abs(scrollDistance) < 76) return
-    page += Math.sign(scrollDistance)
+    turnPage(Math.sign(scrollDistance))
     scrollDistance = 0
-    inventory()
   }
 }
 tray.onclick = (e) => {
@@ -796,6 +848,39 @@ function modal(title, body, actions = [], classes = '', back = 'Back') {
   if (back) add(panel.querySelector('.paper'), back)
   if (!panel.open) panel.showModal()
 }
+function tunePart() {
+  const p = item()
+  if (drag || sim || !p || level !== free) return
+  const controls = settingsFor(p.type)
+  if (!controls.length) return
+  const values = {}
+  modal(
+    parts[p.type][0].toUpperCase(),
+    '<div class="mix settings"></div>',
+    [
+      ['Apply', () => edit((piece) => applySettings(piece, values))],
+      ['Reset to defaults', () => edit((piece) => applySettings(piece, {}))],
+    ],
+    '',
+    'Cancel',
+  )
+  for (const { key, label, initial, min, max, step, unit } of controls) {
+    const row = document.createElement('label')
+    row.innerHTML = label + '<input type="range"><output></output>'
+    const slider = row.querySelector('input'),
+      output = row.querySelector('output')
+    slider.setAttribute('aria-label', label)
+    Object.assign(slider, { min, max, step, value: p[key] ?? initial })
+    slider.oninput = () => {
+      values[key] = slider.valueAsNumber
+      output.value = unit === '%' ? Math.round(values[key] * 100) + '%' : values[key] + ' s'
+      slider.setAttribute('aria-valuetext', output.value)
+    }
+    slider.oninput()
+    panel.querySelector('.settings').append(row)
+  }
+  panel.querySelector('input').focus()
+}
 function menu() {
   modal(
     'THE CONTRAPTION LAB',
@@ -870,7 +955,7 @@ function puzzles() {
 function help() {
   modal(
     'HOW TO PLAY',
-    '<div class="info"><p>Drag parts from the tray into the scene or tap a part and then tap its destination. You can move the parts you add. The starting pieces stay put until you press Run.</p><p>Turn a selected part with Q or R. Flip it with X. Use the arrow keys to nudge it, or Delete to put it back.</p><p>Press Space to run or stop. The bulb reveals a hint. In free build the bulb opens the parts catalog. Select a part and use the plug (C) to add or remove a wire or belt. Use the chain (T) to tie a rope. Scissors detach all links. Hold Alt while placing to skip surface snapping.</p><p>Drag empty space to pan. Right-drag to orbit. Scroll to zoom. On touchscreens, drag with two fingers to orbit or pinch to zoom.</p><p>Turn on the movie camera to follow a moving part. Click another moving part to switch the view. The target resets the camera.</p></div>',
+    '<div class="info"><p>Drag parts from the tray into the scene or tap a part and then tap its destination. You can move the parts you add. The starting pieces stay put until you press Run.</p><p>Drag the gold handle to reveal more parts. Double-click it to reset.</p><p>Turn a part with Q or R. Press X to mirror it left to right. In Free Build press P on a ball, timer or machine to tune it. Use the arrow keys to nudge it, or Delete to put it back.</p><p>Press Space to run or stop. The bulb reveals a hint. In free build the bulb opens the parts catalog. Select a part and use the plug (C) to add or remove a wire or belt. Use the chain (T) to tie a rope. Scissors detach all links. Hold Alt while placing to skip surface snapping.</p><p>Drag empty space to pan. Right-drag to orbit. Scroll to zoom. On touchscreens, drag with two fingers to orbit or pinch to zoom.</p><p>Turn on the movie camera to follow a moving part. Click another moving part to switch the view. The target resets the camera.</p></div>',
     [
       ['Puzzles', puzzles],
       ['Free build', () => load(-1)],
@@ -914,7 +999,6 @@ function catalog() {
     thumbnail: view.thumbnail,
     select(t) {
       stop()
-      page = Math.floor(Object.keys(parts).indexOf(t) / slots)
       pending = null
       arm(t)
     },
@@ -1050,14 +1134,8 @@ const handlers = {
   zoomout: () => view.magnify(0.8),
   undo: () => history(undo, redo),
   redo: () => history(redo, undo),
-  left: () => {
-    page--
-    inventory()
-  },
-  right: () => {
-    page++
-    inventory()
-  },
+  left: () => turnPage(-1),
+  right: () => turnPage(1),
   reset: () => {
     const before = undoable()
     restore(null)
@@ -1076,6 +1154,10 @@ document.addEventListener('keydown', (e) => {
   unlock()
   if (panel.open || (e.repeat && e.key === ' ')) return
   const k = e.key.toLowerCase()
+  if (drag?.mode === 'tray') {
+    if (k === 'escape') cancelDrag()
+    return
+  }
   if (e.ctrlKey || e.metaKey) {
     if (k === 'z' || k === 'y') {
       e.preventDefault()
@@ -1103,9 +1185,10 @@ document.addEventListener('keydown', (e) => {
     if (k === 'c' && item() && Object.keys(parts).some((t) => canLink(item().type, t))) startRope(true)
     if (k === 't') startRope(false)
     if (k === 'd' && !e.repeat) duplicate()
+    if (k === 'p' && !e.repeat) tunePart()
     if (k === 'q') rotate(15)
     if (k === 'r' || k === 'e') rotate(-15)
-    if (k === 'x') rotate(180)
+    if (k === 'x' && !e.repeat) flip()
     if (k === 'backspace' || k === 'delete') discard()
     if (k.startsWith('arrow')) {
       e.preventDefault()
@@ -1155,5 +1238,5 @@ await ready
 load(resolveIndex(read('current', 0)) ?? 0)
 view.draw()
 $('loading').remove()
-window.addEventListener('resize', inventory)
+new ResizeObserver(() => inventory(true)).observe(tray)
 requestAnimationFrame(frame)

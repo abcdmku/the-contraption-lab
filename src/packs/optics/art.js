@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { mat as M, standard } from '../../materials.js'
-import { group, box, cyl, orb, ring, bolt, rod, beam, PI } from '../../shapes.js'
-import { segmentLimit } from './rules.js'
+import { group, box, cyl, orb, ring, bolt, rod, beam, mesh, PI } from '../../shapes.js'
+import { definitions, segmentLimit } from './rules.js'
+import { facing } from '../../orientation.js'
 
 const glass = standard(0x64dcff, 0.44, 0.14)
 const violet = standard(0x823ede, 0.33, 0.29)
@@ -14,11 +15,31 @@ const luminous = (color, opacity = 1) =>
     depthWrite: opacity === 1,
     opacity,
   })
-const core = luminous(0xfff5ae),
-  red = luminous(0xff0027),
-  halo = luminous(0xff1539, 0.32)
+const core = luminous(0xfff5ae)
 const green = luminous(0x70ff2e),
   cyan = luminous(0xa3ffff)
+const spectrum = {
+  red: { body: M.red, beam: luminous(0xff0027), halo: luminous(0xff1539, 0.32), bars: 1 },
+  green: {
+    body: standard(0x08ab39, 0.23, 0.35),
+    beam: luminous(0x06ff36),
+    halo: luminous(0x12d153, 0.37),
+    bars: 2,
+  },
+  blue: {
+    body: standard(0x1833e2, 0.26, 0.3),
+    beam: luminous(0x1024ff),
+    halo: luminous(0x111cce, 0.45),
+    bars: 3,
+  },
+}
+
+// Count the white notches to match an emitter with its filter by shape.
+function marks(g, x, y, z, bars) {
+  for (let i = 0; i < bars; i++) {
+    box(g, M.paper, x + (i - (bars - 1) / 2) * 0.115, y, z, 0.061, 0.21, 0.02, 0)
+  }
+}
 
 function indicator(g, x, y, z) {
   cyl(g, M.rubber, x, y, z, 0.125, 0.045, 'z')
@@ -28,20 +49,21 @@ function indicator(g, x, y, z) {
   led.visible = false
 }
 
-function laser(g) {
+function laser(g, { body, beam: ink, halo, bars }) {
   box(g, M.gun, -0.23, 0.105, 0, 1.5, 0.2, 0.89, 0.065)
   box(g, M.stripe, -0.23, 0.117, 0.451, 1.23, 0.112, 0.014)
-  cyl(g, M.red, -0.23, 0.5, 0, 0.445, 1.5, 'x')
+  cyl(g, body, -0.23, 0.5, 0, 0.445, 1.5, 'x')
   for (let i = 0; i < 4; i++) cyl(g, M.gun, -0.92 + i * 0.127, 0.5, 0, 0.47, 0.064, 'x')
   for (const x of [-0.56, 0.437]) ring(g, M.chrome, x, 0.5, 0, 0.445, 0.03, 'x')
   cyl(g, M.iron, 0.585, 0.5, 0, 0.341, 0.28, 'x', 32, 0.4)
   cyl(g, M.brass, 0.781, 0.5, 0, 0.22, 0.314, 'x')
   ring(g, M.brass, 0.921, 0.5, 0, 0.226, 0.042, 'x')
   cyl(g, M.rubber, 0.941, 0.5, 0, 0.175, 0.063, 'x')
-  orb(g, M.cherry, 0.964, 0.5, 0, 0.125).scale.x = 0.265
+  orb(g, ink, 0.964, 0.5, 0, 0.125).scale.x = 0.265
   indicator(g, -0.322, 0.5, 0.434)
+  marks(g, -0.024, 0.5, 0.449, bars)
   for (const k of [-1, 1])
-    beam(g, M.white, [0.054, 0.5 + 0.17 * k, 0.422], [0.267, 0.5, 0.438], 0.072, 0.046)
+    beam(g, M.white, [0.176, 0.5 + 0.17 * k, 0.422], [0.344, 0.5, 0.438], 0.072, 0.046)
   const flare = group(g, 0.991, 0.5, 0, 'opticsFlare')
   orb(flare, core, 0, 0, 0, 0.133)
   orb(flare, halo, 0, 0, 0, 0.205)
@@ -52,11 +74,56 @@ function laser(g) {
     const shaft = group(g, 0, 0, 0, 'opticsRay' + i),
       pulse = group(g, 0, 0, 0, 'opticsPulse' + i)
     shaft.visible = pulse.visible = false
-    cyl(shaft, red, 0.5, 0, 0, 0.044, 1, 'x', 8).castShadow = false
+    cyl(shaft, ink, 0.5, 0, 0, 0.044, 1, 'x', 8).castShadow = false
     cyl(shaft, halo, 0.5, 0, 0, 0.11, 1, 'x', 8).castShadow = false
     cyl(shaft, core, 0.5, 0, 0.04, 0.013, 1, 'x', 6).castShadow = false
     orb(pulse, core, 0, 0, 0, 0.071).scale.x = 3.1
   }
+}
+
+function filter(g, { body, beam: ink, bars }) {
+  box(g, M.gun, 0, 0.25, 0, 2.36, 0.5, 0.48, 0.04)
+  box(g, body, 0, 0.25, 0, 2.18, 0.4, 0.55, 0.048)
+  for (const sign of [-1, 1]) {
+    box(g, M.brass, sign * 1.15, 0.25, 0, 0.2, 0.5, 0.6, 0.04)
+    bolt(g, sign * 1.15, 0.25, 0.3, 0.061)
+    box(g, ink, 0, 0.36, sign * 0.275, 2.08, 0.054, 0.018, 0)
+    marks(g, 0, 0.232, sign * 0.288, bars)
+    for (const x of [-0.84, 0.48])
+      beam(g, M.white, [x, 0.1, sign * 0.282], [x + 0.23, 0.39, sign * 0.282], 0.057, 0.015)
+  }
+  const gleam = group(g, 0, 0.25, 0.31, 'opticsGlint')
+  beam(gleam, core, [-0.08, -0.17, 0], [0.08, 0.17, 0], 0.083, 0.021)
+  gleam.visible = false
+}
+
+function prism(g) {
+  const profile = new T.Shape()
+  profile.moveTo(-1, 0)
+  profile.lineTo(1, 0)
+  profile.lineTo(0, 1.75)
+  profile.closePath()
+  const crystal = new T.ExtrudeGeometry(profile, {
+    depth: 0.5,
+    bevelSize: 0.024,
+    bevelThickness: 0.039,
+    bevelSegments: 2,
+  })
+  mesh(g, crystal, glass, 0, 0, -0.25)
+  for (const z of [-0.288, 0.288]) {
+    rod(g, M.chrome, [-0.93, 0.04, z], [0.93, 0.04, z], 0.033)
+    for (const side of [-1, 1]) {
+      rod(g, M.paper, [0, 1.69, z], [side * 0.93, 0.04, z], 0.035)
+      orb(g, M.brass, side * 0.92, 0.078, z, 0.073)
+    }
+    rod(g, core, [-0.536, 0.66, z], [-0.14, 0.66, z], 0.046)
+    for (const [i, ink] of [spectrum.red, spectrum.green, spectrum.blue].entries()) {
+      rod(g, ink.beam, [-0.14, 0.66, z], [0.4 + i * 0.11, 0.87 - 0.3 * i, z], 0.046)
+    }
+  }
+  const star = group(g, 0, 1.22, 0.34, 'prismStar')
+  for (const angle of [0, PI / 2]) box(star, cyan, 0, 0, 0, 0.039, 0.39, 0.041, 0.012).rotation.z = angle
+  star.visible = false
 }
 
 function reflector(g, split) {
@@ -140,13 +207,21 @@ function cannon(g) {
 }
 
 export function build(g, type) {
-  if (type === 'laser') laser(g)
+  const { band, filter: pass } = definitions[type]
+  if (band) laser(g, spectrum[band])
+  else if (pass) filter(g, spectrum[pass])
+  else if (type === 'prism') prism(g)
   else if (type === 'photocell') photocell(g)
   else if (type === 'lightCannon') cannon(g)
   else reflector(g, type === 'beamSplitter')
 }
 
 export function animate(n, anim, time) {
+  if (anim.prismStar) {
+    anim.prismStar.visible = time - n.pulse < 0.14
+    anim.prismStar.rotation.z = time * 3
+    anim.prismStar.scale.setScalar(0.8 + 0.37 * Math.sin(time * 9))
+  }
   if (anim.opticsReady) {
     anim.opticsReady.visible = n.active
     if (n.active) anim.opticsReady.rotation.z = (time - n.activatedAt) * 2.7
@@ -170,8 +245,13 @@ export function animate(n, anim, time) {
     if (!ray) continue
     const x = ray.x - n.x,
       y = ray.y - n.y - 0.5
-    shaft.position.set(x * n.c + y * n.s, 0.5 + y * n.c - x * n.s, 0.346)
-    shaft.rotation.z = pulse.rotation.z = Math.atan2(ray.v, ray.u) - n.a
+    // Undo the laser's rotation and reflection for each world-space bounce.
+    const sign = facing(n)
+    shaft.position.set(sign * (x * n.c + y * n.s), 0.5 + y * n.c - x * n.s, 0.346)
+    shaft.rotation.z = pulse.rotation.z = Math.atan2(
+      ray.v * n.c - ray.u * n.s,
+      sign * (ray.u * n.c + ray.v * n.s),
+    )
     shaft.scale.x = ray.length
     const place = (((time * 9 - ray.travel) % ray.length) + ray.length) % ray.length
     pulse.position.set(

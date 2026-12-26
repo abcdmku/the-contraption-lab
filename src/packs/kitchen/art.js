@@ -168,7 +168,7 @@ export function animate(n, a, time) {
   if (a.toasterLever) {
     a.toasterLever.position.y = 0.544 + (n.active ? 0.41 : 0)
     a.toasterHeat.visible = !n.active
-    a.toasterDial.rotation.z = 1.85 - 3.7 * Math.min(1, time / 0.85)
+    a.toasterDial.rotation.z = 1.85 - 3.7 * Math.min(1, time / (n.delay ?? 0.85))
     a.toasterBread.visible = !n.active
     a.toasterBread.position.y = 1.03 + 0.185 * Math.min(1, time / 0.12)
   }

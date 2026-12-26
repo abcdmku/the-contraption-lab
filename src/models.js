@@ -222,38 +222,37 @@ function spring(g) {
   target(t, 0, 0, 0, 0.67)
 }
 function fan(g) {
-  // Bell-shaped cast pedestal, speed selector and two wire sockets.
+  // Dark, low bakelite base, brass toggle and a small silver desk fan.
   const foot = group(g)
-  foot.scale.z = 1.38
-  cyl(foot, enamel.ink, 0, 0.054, 0, 0.556, 0.108)
-  cyl(foot, enamel.sea, 0, 0.181, 0, 0.5, 0.16, 'y', 32, 0.55)
-  cyl(foot, M.steel, 0, 0.264, 0, 0.493, 0.051)
-  cyl(foot, enamel.mint, 0, 0.346, 0, 0.29, 0.12, 'y', 32, 0.49)
-  for (const s of [-1, 1]) {
-    cyl(g, M.brass, s * 0.278, 0.209, 0.594, 0.083, 0.091, 'z')
-    cyl(g, enamel.ink, s * 0.278, 0.209, 0.638, 0.05, 0.017, 'z')
+  foot.scale.z = 1.33
+  cyl(foot, enamel.ink, 0, 0.053, 0, 0.5, 0.106)
+  cyl(foot, M.gun, 0, 0.126, 0, 0.362, 0.096, 'y', 32, 0.5)
+  cyl(foot, enamel.ink, 0, 0.188, 0, 0.161, 0.058, 'y', 32, 0.362)
+  for (const side of [-1, 1]) {
+    cyl(g, M.iron, side * 0.278, 0.122, 0.515, 0.068, 0.17, 'z')
+    cyl(g, M.rubber, side * 0.278, 0.122, 0.601, 0.048, 0.03, 'z')
   }
-  cyl(g, M.chrome, 0, 0.34, 0.51, 0.069, 0.18)
-  orb(g, enamel.vermilion, 0, 0.449, 0.51, 0.094)
+  cyl(g, M.chrome, 0.266, 0.22, 0.24, 0.047, 0.12)
+  orb(g, enamel.gold, 0.266, 0.31, 0.24, 0.082)
   cable(
     g,
-    enamel.sea,
+    enamel.ink,
     [
-      [0, 0.37, 0],
-      [-0.21, 0.56, -0.09],
-      [-0.31, 0.86, -0.17],
+      [0, 0.15, 0],
+      [-0.1, 0.56, -0.09],
+      [-0.28, 0.86, -0.17],
       [-0.31, 1.32, -0.17],
     ],
-    0.122,
+    0.085,
   )
   const motor = group(g, -0.052, 1.47, 0)
   // The cant exposes the whole blade sweep from the player's side view.
   motor.rotation.y = half - 0.49
-  cyl(motor, enamel.sea, 0, 0, -0.235, 0.405, 0.346, 'z', 32, 0.305)
-  orb(motor, enamel.mint, 0, 0, -0.392, 0.311).scale.z = 0.39
+  cyl(motor, M.iron, 0, 0, -0.235, 0.405, 0.346, 'z', 32, 0.305)
+  orb(motor, M.gun, 0, 0, -0.392, 0.311).scale.z = 0.39
   for (let i = 0; i < 3; i++) ring(motor, M.steel, 0, 0, -0.36 + i * 0.061, 0.324 + i * 0.018, 0.02, 'z')
   cyl(motor, M.brass, 0, 0, -0.039, 0.177, 0.25, 'z')
-  // Swept tin blades have a curled trailing edge and a contrasting tip.
+  // Swept tin blades have a curled trailing edge.
   // Their open cage lets the scenery show through as the fan turns.
   const paddle = new T.Shape()
   paddle.moveTo(-0.06, 0.065)
@@ -267,10 +266,10 @@ function fan(g) {
     vane.rotation.z = i * half + 0.45
     vane.rotation.order = 'ZXY'
     vane.rotation.y = 0.28
-    casting(vane, paddle, i === 0 ? enamel.gold : enamel.vermilion, 0, 0.06)
+    casting(vane, paddle, M.paper, 0, 0.06)
     cable(
       vane,
-      i === 0 ? enamel.claret : enamel.gold,
+      M.steel,
       [
         [-0.331, 0.6, 0.032],
         [-0.055, 0.686, 0.032],
@@ -281,7 +280,7 @@ function fan(g) {
     )
     cyl(vane, M.steel, -0.064, 0.26, 0.046, 0.042, 0.031, 'z', 12)
   }
-  ring(motor, enamel.sea, 0, 0, -0.143, 0.88, 0.05, 'z')
+  ring(motor, M.iron, 0, 0, -0.143, 0.88, 0.05, 'z')
   ring(motor, M.steel, 0, 0, 0.201, 0.902, 0.048, 'z')
   ring(motor, M.chrome, 0, 0, 0.29, 0.565, 0.023, 'z')
   for (let i = 0; i < 8; i++) {
@@ -293,8 +292,8 @@ function fan(g) {
     if (i % 2 === 0) rod(motor, M.iron, [0, 0, -0.228], [x, y, -0.145], 0.037)
   }
   cyl(motor, enamel.ink, 0, 0, 0.345, 0.229, 0.086, 'z')
-  ring(motor, M.brass, 0, 0, 0.401, 0.178, 0.032, 'z')
-  orb(motor, enamel.mint, 0, 0, 0.415, 0.143).scale.z = 0.58
+  ring(motor, M.chrome, 0, 0, 0.401, 0.178, 0.032, 'z')
+  orb(motor, M.steel, 0, 0, 0.415, 0.143).scale.z = 0.58
   const breeze = new T.MeshBasicMaterial({
     color: 0xf2ffff,
     transparent: true,
@@ -345,14 +344,14 @@ function belt(g) {
   for (const side of [-1, 1]) {
     cappedRail(g, enamel.ink, 0.24, 0.781 * side, 3.368, 0.202, 0.063)
     for (const s of [-1, 1]) {
-      box(g, enamel.mint, 0, 0.24 + s * 0.159, side * 0.816, 2.91, 0.077, 0.033, 0.009)
+      box(g, M.steel, 0, 0.24 + s * 0.159, side * 0.816, 2.91, 0.064, 0.033, 0.009)
       ring(g, M.steel, 1.48 * s, 0.24, side * 0.812, 0.187, 0.029, 'z')
     }
     for (let i = -3; i <= 3; i++) {
       const x = i * 0.363
-      cyl(g, M.steel, x, 0.24, side * 0.814, 0.113, 0.018, 'z', 16)
-      cyl(g, i % 2 === 0 ? enamel.sea : enamel.ink, x, 0.24, side * 0.829, 0.071, 0.025, 'z', 12)
-      cyl(g, enamel.gold, x, 0.24, side * 0.845, 0.032, 0.018, 'z', 6)
+      cyl(g, M.paper, x, 0.24, side * 0.814, 0.132, 0.018, 'z', 16)
+      cyl(g, i % 2 === 0 ? M.blue : enamel.ink, x, 0.24, side * 0.829, 0.085, 0.025, 'z', 12)
+      cyl(g, M.steel, x, 0.24, side * 0.845, 0.042, 0.018, 'z', 6)
     }
   }
   for (const sign of [-1, 1]) {
@@ -373,8 +372,9 @@ function belt(g) {
     }
     arrow(tread, 0, 0.482, 0, 1.18, enamel.gold)
     for (const side of [-1, 1]) {
-      box(tread, enamel.gold, 0, 0.434, side * 0.842, 0.31, 0.079, 0.022, 0)
-      box(tread, enamel.gold, -0.225, 0.434, side * 0.842, 0.046, 0.079, 0.022, 0)
+      for (const sign of [-1, 1])
+        box(tread, enamel.gold, 0, 0.394 + sign * 0.048, side * 0.861, 0.21, 0.077, 0.022, 0).rotation.z =
+          -sign * 0.54
     }
   }
 }
@@ -419,7 +419,7 @@ function gate(g, w, d) {
 }
 
 function seesaw(g, w, d) {
-  // A braced wooden balance bar with ruler marks. The eyelets line up
+  // A varnished wooden balance bar. The eyelets line up
   // with the rope anchors, while only the beam turns around the spindle.
   box(g, M.walnut, 0, -0.03, 0, w, 0.166, d, 0.017)
   for (let i = -1; i <= 1; i++)
@@ -427,15 +427,12 @@ function seesaw(g, w, d) {
   for (const side of [-1, 1]) {
     const face = group(g)
     if (side < 0) face.rotation.y = PI
-    box(face, enamel.gold, 0, 0.018, d / 2, 4.37, 0.132, 0.017, 0)
-    for (let i = -9; i <= 9; i++) {
-      const h = i % 2 === 0 ? 0.084 : 0.048
-      box(face, enamel.claret, i * 0.2, 0.084 - h / 2, d / 2 + 0.013, 0.033, h, 0.012, 0)
-    }
+    box(face, M.oak, 0, 0.018, d / 2, 4.37, 0.157, 0.017, 0)
+    box(face, M.pine, 0, 0.088, d / 2 + 0.01, 4.37, 0.048, 0.018, 0)
     for (const end of [-1, 1]) {
       const x = end * (w / 2 - 0.18)
-      box(face, enamel.vermilion, x, 0, d / 2 - 0.04, 0.35, 0.25, 0.105, 0.025)
-      ring(face, M.brass, x, 0, d / 2 + 0.017, 0.108, 0.035, 'z')
+      box(face, M.brass, x, 0, d / 2 - 0.04, 0.35, 0.25, 0.105, 0.025)
+      ring(face, enamel.gold, x, 0, d / 2 + 0.017, 0.121, 0.043, 'z')
       cyl(face, enamel.ink, x, 0, d / 2 + 0.022, 0.073, 0.03, 'z', 16)
     }
     cyl(face, enamel.ink, 0, 0, 0.839, 0.228, 0.073, 'z')
@@ -443,7 +440,7 @@ function seesaw(g, w, d) {
     bolt(face, 0, 0, 0.888, 0.104)
   }
   for (const end of [-1, 1]) {
-    box(g, enamel.vermilion, end * (w / 2 - 0.18), 0, 0, 0.349, 0.253, d - 0.042, 0.018)
+    box(g, M.brass, end * (w / 2 - 0.18), 0, 0, 0.349, 0.253, d - 0.042, 0.018)
     box(g, M.white, end * (w / 2 - 0.18), 0.13, 0, 0.088, 0.01, d - 0.082, 0)
   }
   cyl(g, M.steel, 0, 0, 0, 0.135, 1.72, 'z')

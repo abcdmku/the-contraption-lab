@@ -36,12 +36,12 @@ const fan = {
     span('bricks', 0.5, 4.25, 8.75, 90),
     p('basket', 5.5, 1),
     span('logs', 5.5, 0.25, 3.5),
-    span('pipe', 8.75, 4.25, 8.25, 90),
-    span('pipe', 8.75, 13.75, 3, 90),
+    span('pipe', 10.75, 4.25, 8.25, 90),
+    span('pipe', 10.75, 13.75, 3, 90),
     span('pipe', 0.5, 9.25, 2),
   ],
   stock: { fan: 1, plank: 1, bumper: 1 },
-  solution: [p('fan', -9.5, 5.25, 45), p('plank', 8.75, 10.25, 90)],
+  solution: [p('fan', -9.5, 5.25, 45), p('plank', 10.75, 10.5, 90)],
   hint: 'Aim the fan up and right at 45° from the log. Fill the gap in the brass pipe to bank the ball back.',
 }
 
@@ -62,8 +62,8 @@ const weight = {
     span('stone', 7.5, 1.5, 2.75, 90),
   ],
   stock: { weight: 1, plank: 1, bowling: 1 },
-  solution: [p('weight', -3.75, 11), p('plank', 0.5, 11, 45)],
-  hint: 'Center the weight between the tops of the pipes. Tilt the plank 45° above the golf ball to bank it right.',
+  solution: [p('weight', -3.75, 11.25), p('plank', 0.5, 10, 45)],
+  hint: 'Center the weight between the tops of the pipes. Tilt the plank 45° about six units above the golf ball to bank it right.',
 }
 
 export default [cannon, fan, weight]

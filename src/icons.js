@@ -89,6 +89,24 @@ const sprites = {
     line(blue, 6, 16, 25, 16)
     line(white, 5, 15, 26, 15)
   },
+  settings({ rect, line, disc }) {
+    rect(ink, 2, 2, 28, 28)
+    rect(white, 3, 3, 26, 25)
+    rect(steel, 4, 4, 25, 25)
+    rect(blue, 5, 5, 22, 22)
+    for (const [x, y] of [
+      [9, 11],
+      [16, 20],
+      [23, 14],
+    ]) {
+      rect(navy, x - 2, 6, 4, 20)
+      line(cyan, x, 7, x, 24)
+      disc(ink, x, y, 4)
+      disc(orange, x, y, 3)
+      disc(gold, x, y - 1, 2)
+      rect(white, x - 2, y - 2, 3, 1)
+    }
+  },
   plug({ rect, line, poly }) {
     for (let n = 0; n < 3; n++) line(steel, 3, 26 + n, 8, 26 + n, 14, 20 + n)
     for (let i = 0; i < 2; i++) {

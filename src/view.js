@@ -9,7 +9,9 @@ import { toyMotion } from './toyMotion.js'
 import { art } from './packs/art.js'
 import { mat as M } from './materials.js'
 import { model, fulcrum } from './models.js'
-import { size, offset, rad } from './parts.js'
+import { fitRail } from './scenery.js'
+import { size, offset, rad, sports } from './parts.js'
+import { facing } from './orientation.js'
 import { group, V } from './shapes.js'
 
 const canvas = document.querySelector('#board')
@@ -54,14 +56,23 @@ export function thumbnail(type) {
   renderer.shadowMap.enabled = false
   const camera = new T.OrthographicCamera(-1, 1, 0.7, -0.7, 0.1, 50)
   const m = model(type)
-  const [w, h, d] = size(type)
+  if (type === 'seesaw') {
+    const stand = fulcrum()
+    stand.position.y = -1.05
+    m.add(stand)
+  }
+  const h = size(type)[1]
   const center = V(0, h / 2 - offset(type), 0)
   camera.position.set(
-    ...(type === 'fan' || type === 'domino' || type === 'wall' || type === 'gate'
-      ? [10, 5, 5]
-      : type === 'tower' || type === 'ramp'
-        ? [4, 3.8, 11]
-        : [3, 3, 12]),
+    ...(sports[type] || type === 'bounce'
+      ? [0, 0, 12]
+      : type === 'domino' || type === 'wall' || type === 'gate'
+        ? [10, 5, 5]
+        : type === 'tower' || type === 'ramp'
+          ? [4, 3.8, 11]
+          : type === 'crate' || type === 'bucket' || type === 'button' || type === 'spring'
+            ? [3, 3, 12]
+            : [0.45, 0.8, 12]),
   )
   camera.lookAt(center)
   camera.updateMatrixWorld()
@@ -176,8 +187,9 @@ export function arrange(items) {
     const { m, stand } = objects[i]
     m.position.copy(worldPos(p))
     m.rotation.z = rad(p.angle)
-    m.scale.x = (p.length || size(p.type)[0]) / size(p.type)[0]
+    m.scale.x = (facing(p) * (p.length || size(p.type)[0])) / size(p.type)[0]
     if (p.type === 'belt') fitBelt(objects[i].anim, p.length)
+    if (p.type === 'pipe' || p.type === 'girder') fitRail(objects[i].obj, p.length)
     if (stand) stand.position.set(p.x, m.position.y - 1.05, 0)
   })
   lines.arrange(items, connections(items, plan), links)
@@ -224,7 +236,7 @@ export function animate(sim, follow = -1, alpha = 1, frameTime = 1 / 60) {
     try {
       if (art[n.type]) art[n.type].animate(n, a, t)
       else {
-        workshopMotion(n, a, t, obj)
+        workshopMotion(n, a, t, obj, sim)
         toyMotion(n, a, t, obj)
         electricMotion(
           n,
@@ -429,6 +441,7 @@ export function hint(points = []) {
     const frame = group(ghost)
     frame.userData.type = p.type
     const m = model(p.type)
+    if (p.type === 'pipe' || p.type === 'girder') fitRail(m, p.length)
     frame.add(m)
     m.traverse((o) => {
       if (o.isMesh) {
@@ -436,10 +449,10 @@ export function hint(points = []) {
         o.castShadow = false
       }
     })
-    m.position.y = offset(p.type) - size(p.type)[1] / 2
+    m.position.y = p.type === 'seesaw' ? 0 : offset(p.type) - size(p.type)[1] / 2
     frame.position.copy(worldPos(p))
     frame.rotation.z = rad(p.angle)
-    frame.scale.x = (p.length || size(p.type)[0]) / size(p.type)[0]
+    frame.scale.x = (facing(p) * (p.length || size(p.type)[0])) / size(p.type)[0]
   }
   updateHints()
   dirty = true
