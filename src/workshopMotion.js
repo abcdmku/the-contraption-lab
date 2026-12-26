@@ -1,27 +1,74 @@
-// Cancel length scaling above the rotation, keeping the drum circular even
-// as its axle moves with the end of an adjustable conveyor.
-export function fitBelt(anim, length = 3.4) {
-  anim.axle1.scale.x = anim['axle-1'].scale.x = 3.4 / length
+import { conveyorAxle, size } from './parts.js'
+
+export function namedGroups(obj) {
+  const groups = {}
+  obj.traverse((o) => {
+    if (o.name) groups[o.name] = o
+  })
+  return groups
 }
 
-// Animate from the simulation clock, so pausing and half speed also apply to
-// moving surfaces. Only named group transforms change, never cached materials.
-function beltMotion(n, a, time) {
-  // Adjustable belts stretch the model along X. Compensate so their surface
-  // travels at the same world-space speed as a ball on the belt.
-  const direction = n.driveSign ?? 1
-  const travel = direction * 4.75 * (n.strength ?? 1) * time
-  const distance = (travel * 3.4) / (n.length || 3.4)
-  a.roller1.rotation.z = a['roller-1'].rotation.z = -travel / 0.176
-  for (let i = 0; i < 4; i++) {
-    const tread = a['tread' + i]
-    const phase = distance + (i + 0.5) * 0.75
-    const x = phase - 3 * Math.floor(phase / 3) - 1.5
-    tread.position.x = x
-    // Foreshorten each section into an end roller before it wraps around.
-    // Each tread carries a painted arrow pointing along the drive.
-    tread.scale.x = direction * Math.max(0.001, Math.min(1, (1.5 - Math.abs(x)) / 0.33))
+// Each conveyor clone owns its transforms and shares the batched meshes.
+// Only grow the rows when the size changes, never on an animation frame.
+export function fitBelt(a, length = size('belt')[0]) {
+  const rail = a.conveyor
+  if (rail.userData.length === length) return
+  const { x, scale } = conveyorAxle(length)
+  rail.scale.x = size('belt')[0] / length
+  const span = length - 0.44
+  a.beltMiddle.scale.x = span
+  for (const sign of [-1, 1]) {
+    a['beltEnd' + sign].position.x = (sign * span) / 2
+    const axle = a['axle' + sign]
+    axle.position.x = sign * x
+    axle.scale.set(scale, scale, 1)
   }
+
+  const pairs = Math.max(0, Math.floor((span - 0.34) / 0.72))
+  for (let i = a.guides.children.length; i < pairs; i++) {
+    const pair = a.guidePair.clone()
+    pair.name = ''
+    a.guides.add(pair)
+  }
+  a.guides.children.forEach((pair, i) => {
+    pair.visible = i < pairs
+    pair.position.x = (i - (pairs - 1) / 2) * 0.72
+  })
+
+  // Short builds use one slat, so the arrow can still move between the
+  // drums without scaling the markings into the body of the conveyor.
+  const compact = length < 0.9
+  const run = length - (compact ? 0.28 : 0.58)
+  a.treadShort.visible = compact
+  a.tread0.visible = !compact
+  const count = Math.max(1, Math.round(run / 0.75))
+  for (let i = 1; i < count; i++) {
+    if (a['tread' + i]) continue
+    const tread = a.tread0.clone()
+    tread.name = 'tread' + i
+    a[tread.name] = tread
+    rail.add(tread)
+  }
+  for (let i = count; a['tread' + i]; i++) a['tread' + i].visible = false
+  rail.userData = { length, run, count, compact, radius: 0.176 * scale }
+  moveTreads(a, 0, 1)
+}
+
+function moveTreads(a, travel, direction) {
+  const { count, run, radius, compact } = a.conveyor.userData
+  a.roller1.rotation.z = a['roller-1'].rotation.z = -travel / radius
+  for (let i = 0; i < count; i++) {
+    const tread = compact ? a.treadShort : a['tread' + i]
+    const phase = travel / run + (i + 0.5) / count
+    tread.position.x = (phase - Math.floor(phase) - 0.5) * run
+    tread.scale.x = direction
+    tread.visible = true
+  }
+}
+
+function beltMotion(n, a, time) {
+  const direction = n.driveSign ?? 1
+  moveTreads(a, direction * 4.75 * (n.strength ?? 1) * time, direction)
 }
 
 export function workshopMotion(n, anim, time, obj, sim) {

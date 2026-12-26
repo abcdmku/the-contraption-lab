@@ -1,4 +1,5 @@
 import { sports } from './parts.js'
+import { fitBelt, namedGroups } from './workshopMotion.js'
 import { art } from './packs/art.js'
 import { sport } from './sports.js'
 import { mechanical } from './mechanical.js'
@@ -314,42 +315,48 @@ function crate(g) {
   for (let i = -2; i <= 2; i++) box(g, i % 2 ? M.pine : M.honey, 0, 1.454, i * 0.266, 1.33, 0.076, 0.258)
 }
 function belt(g) {
-  // The belt follows the two drive drums. In profile the open cheek plates
-  // expose a row of little guide wheels and a bright traveling return seam.
-  cappedRail(g, M.rubber, 0.24, 0, 3.4, 0.22, 1.52)
+  // Only the plain middle of the casing can stretch. The caps, axles,
+  // guides and moving treads all live in unscaled workshop coordinates.
+  const rail = group(g, 0, 0.24, 0, 'conveyor')
+  const middle = group(rail, 0, 0, 0, 'beltMiddle')
+  box(middle, M.rubber, 0, 0, 0, 1, 0.44, 1.52, 0)
   for (const side of [-1, 1]) {
-    cappedRail(g, enamel.ink, 0.24, 0.781 * side, 3.368, 0.202, 0.063)
-    for (const s of [-1, 1]) {
-      box(g, M.steel, 0, 0.24 + s * 0.159, side * 0.816, 2.91, 0.064, 0.033, 0.009)
-      ring(g, M.steel, 1.48 * s, 0.24, side * 0.812, 0.187, 0.029, 'z')
-    }
-    for (let i = -3; i <= 3; i++) {
-      const x = i * 0.363
-      cyl(g, M.paper, x, 0.24, side * 0.814, 0.132, 0.018, 'z', 16)
-      cyl(g, i % 2 === 0 ? M.blue : enamel.ink, x, 0.24, side * 0.829, 0.085, 0.025, 'z', 12)
-      cyl(g, M.steel, x, 0.24, side * 0.845, 0.042, 0.018, 'z', 6)
-    }
+    box(middle, enamel.ink, 0, 0, side * 0.781, 1, 0.404, 0.063, 0)
+    for (const sign of [-1, 1]) box(middle, M.steel, 0, sign * 0.159, side * 0.816, 1, 0.064, 0.033, 0)
   }
   for (const sign of [-1, 1]) {
-    const axle = group(g, sign * 1.48, 0.24, 0, 'axle' + sign)
+    const end = group(rail, 0, 0, 0, 'beltEnd' + sign)
+    cyl(end, M.rubber, 0, 0, 0, 0.22, 1.518, 'z')
+    const axle = group(rail, 0, 0, 0, 'axle' + sign)
     const roller = group(axle, 0, 0, 0, 'roller' + sign)
     cyl(roller, enamel.sea, 0, 0, 0, 0.176, 1.696, 'z')
     for (const side of [-1, 1]) {
+      cyl(end, enamel.ink, 0, 0, side * 0.781, 0.202, 0.061, 'z')
+      ring(axle, M.steel, 0, 0, side * 0.812, 0.187, 0.029, 'z')
       ring(roller, M.brass, 0, 0, side * 0.86, 0.147, 0.029, 'z')
       box(roller, M.white, 0, 0, side * 0.858, 0.059, 0.283, 0.021, 0)
       cyl(roller, enamel.vermilion, 0, 0, side * 0.887, 0.071, 0.05, 'z', 6)
     }
   }
-  // Combine repeating slats into four sections to keep the draw count low.
-  for (let i = 0; i < 4; i++) {
-    const tread = group(g, (i - 1.5) * 0.75, 0, 0, 'tread' + i)
-    for (let j = -1; j <= 1; j++) {
-      box(tread, M.iron, j * 0.25, 0.464, 0, 0.06, 0.026, 1.51, 0.007)
+  const guides = group(rail, 0, 0, 0, 'guides')
+  // A pair of guide wheels is one repeating unit, on both sides.
+  const pair = group(guides, 0, 0, 0, 'guidePair')
+  for (const side of [-1, 1]) {
+    for (const sign of [-1, 1]) {
+      const x = sign * 0.18
+      cyl(pair, M.paper, x, 0, side * 0.814, 0.132, 0.018, 'z', 16)
+      cyl(pair, sign > 0 ? M.blue : enamel.ink, x, 0, side * 0.829, 0.085, 0.025, 'z', 12)
+      cyl(pair, M.steel, x, 0, side * 0.845, 0.042, 0.018, 'z', 6)
     }
-    arrow(tread, 0, 0.482, 0, 1.18, enamel.gold)
+  }
+  for (const compact of [false, true]) {
+    const tread = group(rail, 0, 0, 0, compact ? 'treadShort' : 'tread0')
+    for (const j of compact ? [0] : [-1, 0, 1])
+      box(tread, M.iron, j * 0.23, 0.224, 0, 0.06, 0.026, 1.51, 0.007)
+    arrow(tread, 0, 0.242, 0, compact ? 0.5 : 1.18, enamel.gold)
     for (const side of [-1, 1]) {
       for (const sign of [-1, 1])
-        box(tread, enamel.gold, 0, 0.394 + sign * 0.048, side * 0.861, 0.21, 0.077, 0.022, 0).rotation.z =
+        box(tread, enamel.gold, 0, 0.154 + sign * 0.048, side * 0.861, 0.21, 0.077, 0.022, 0).rotation.z =
           -sign * 0.54
     }
   }
@@ -650,7 +657,9 @@ function make(type) {
         }
         break
     }
-  return batch(g)
+  batch(g)
+  if (type === 'belt') fitBelt(namedGroups(g))
+  return g
 }
 const models = new Map()
 export function model(type) {

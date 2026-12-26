@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { V } from './shapes.js'
 import { standard } from './materials.js'
-import { size, rad } from './parts.js'
+import { conveyorAxle, size, rad } from './parts.js'
 import { canLink, gearsMesh, outputKind } from './connections.js'
 import { ropeLine } from './rope.js'
 import { facing } from './orientation.js'
@@ -164,11 +164,11 @@ function axle(p, peer) {
     case 'jack':
       return [local(p, 0, 0.252, 0.622), 0.142]
     case 'belt': {
-      const x = ((p.length || 3.4) * 1.48) / 3.4
+      const { x, scale } = conveyorAxle(p.length)
       const a = local(p, -x, 0.24, 0.866),
         b = local(p, x, 0.24, 0.866)
       const q = local(peer, 0, size(peer.type)[1] / 2, 0)
-      return [a.distanceToSquared(q) < b.distanceToSquared(q) ? a : b, 0.164]
+      return [a.distanceToSquared(q) < b.distanceToSquared(q) ? a : b, 0.164 * scale]
     }
     default:
       return [local(p, 0, size(p.type)[1] / 2, size(p.type)[2] / 2), 0.16]

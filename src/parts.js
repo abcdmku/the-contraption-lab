@@ -26,6 +26,12 @@ export const parts = {
   drum: ['Barrel', 1.2, 1.64, 1.2, 'An unfastened steel drum. Try tipping it over.'],
 }
 export const size = (type) => parts[type].slice(1, 4)
+// Keep a fixed inset from the end, shrinking both drums uniformly only
+// when there isn't enough room to fit the two full-size drive wheels.
+export function conveyorAxle(length = parts.belt[1]) {
+  const scale = Math.min(1, length / 0.92)
+  return { x: length / 2 - 0.22 * scale, scale }
+}
 export const sports = {
   bowling: ['Bowling ball', 0.56, 3, 0.12],
   basketball: ['Basketball', 0.53, 0.8, 0.69],

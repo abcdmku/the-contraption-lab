@@ -1,6 +1,8 @@
 # The Contraption Lab
 
-[Play in the browser](https://abcdmku.github.io/the-contraption-lab/)
+[Play in the browser](https://abcdmku.github.io/the-contraption-lab/) · [Watch the 30-second demo](https://abcdmku.github.io/the-contraption-lab/demo.mp4)
+
+[![The Contraption Lab with a spinning paddle, gears and falling balls](public/preview.png)](https://abcdmku.github.io/the-contraption-lab/)
 
 Build chain reactions from a side view. The pieces are 3D meshes, and the simulation constrains them to the same vertical plane so a ball always meets the rail you put in its path. Orbit for a closer look, or follow one part through a run.
 

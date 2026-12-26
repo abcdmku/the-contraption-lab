@@ -3,7 +3,7 @@ import { PixelPaint, pixelSize } from './pixel.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { connections } from './circuits.js'
 import { Lines } from './lines.js'
-import { workshopMotion, fitBelt } from './workshopMotion.js'
+import { workshopMotion, fitBelt, namedGroups } from './workshopMotion.js'
 import { electricMotion } from './electricMotion.js'
 import { toyMotion } from './toyMotion.js'
 import { art } from './packs/art.js'
@@ -133,10 +133,7 @@ function makePiece(p, i) {
   m.userData.index = i
   const stand = p.type === 'seesaw' ? fulcrum() : null
   if (stand) pieces.add(stand)
-  const anim = {}
-  obj.traverse((o) => {
-    if (o.name) anim[o.name] = o
-  })
+  const anim = namedGroups(obj)
   return { m, stand, anim, obj, type: p.type }
 }
 let links = [],
@@ -415,6 +412,7 @@ export function hint(points = []) {
     const frame = group(ghost)
     frame.userData.type = p.type
     const m = model(p.type)
+    if (p.type === 'belt') fitBelt(namedGroups(m), p.length)
     if (p.type === 'pipe' || p.type === 'girder') fitRail(m, p.length)
     frame.add(m)
     m.traverse((o) => {

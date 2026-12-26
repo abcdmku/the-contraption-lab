@@ -71,7 +71,7 @@ test('Pulley tension follows the visible tangent, rotates hooks and turns wheels
   }
 })
 
-test('Rotated and mirrored leads land on the outlet, mixer and motor axle', async () => {
+async function createLines() {
   // Only texture initialization needs a canvas. Inspect the actual Three.js
   // paths rather than recomputing endpoint transforms in the test.
   const noop = () => {}
@@ -90,7 +90,11 @@ test('Rotated and mirrored leads land on the outlet, mixer and motor axle', asyn
   globalThis.document = { createElement: () => ({ getContext: () => context }) }
   const { Lines } = await import('../src/lines.js')
   delete globalThis.document
-  const lines = new Lines(new Scene())
+  return new Lines(new Scene())
+}
+
+test('Rotated and mirrored leads land on the outlet, mixer and motor axle', async () => {
+  const lines = await createLines()
   const outlet = p('outlet', 0, 0, 90, 3),
     mixer = p('mixer', 5, 0, 0, 3)
   const motor = p('motor', -5, 0, 90, 3),
@@ -111,5 +115,29 @@ test('Rotated and mirrored leads land on the outlet, mixer and motor axle', asyn
     close(wire.spans.at(-1).b.y, 3.243)
     const start = belt.spans[0].a
     close(Math.hypot(start.x - (-5 - 0.105 * sign), start.y - (3.775 - 0.49)), 0.404)
+  }
+})
+
+test('A motor belt wraps the closer conveyor drum after resizing, rotating and flipping', async () => {
+  const lines = await createLines()
+  // The conveyor is centred at (0, 8) and slopes at 30 degrees. Mirror its
+  // whole layout in X and place the motor beyond each of the two ends.
+  for (const length of [0.5, 3.4, 6.8, 19]) {
+    const conveyor = { ...p('belt', 0, 0, 30, 7.76), length }
+    for (const sign of [1, -1]) {
+      if (sign < 0) flipPart(conveyor)
+      for (const side of [-1, 1]) {
+        const dx = side * sign * Math.cos(Math.PI / 6)
+        const dy = side * 0.5
+        const motor = p('motor', dx * 12, 0, 0, 8 + dy * 12 - 0.775)
+        lines.arrange([motor, conveyor], [{ from: 0, to: 1, kind: 'belt' }])
+        const scale = length === 0.5 ? 0.5 / 0.92 : 1
+        const offset = length / 2 - 0.22 * scale
+        const arc = lines.paths[0].spans.map((span) => span.a).filter((p) => p.z === 0.866)
+        assert.ok(arc.length >= 3)
+        for (const point of arc)
+          close(Math.hypot(point.x - dx * offset, point.y - 8 - dy * offset), 0.164 * scale)
+      }
+    }
   }
 })

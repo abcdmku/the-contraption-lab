@@ -163,6 +163,84 @@ test('All models have visible geometry and their animated groups respond during 
   assert.deepEqual([...pending], [], 'Models with animation groups that never changed on screen')
 })
 
+test('Resizing a conveyor adds guide wheels and treads without stretching the hardware or its clones', () => {
+  const belt = part('belt')
+  const { obj, groups } = makeRig(belt)
+  const spare = makeRig(belt)
+  const untouched = pose(spare.obj, 'belt')
+  const dimensions = (node) => new Box3().setFromObject(node, true).getSize(new Vector3())
+  const close = (a, b) => assert.ok(a.distanceTo(b) < 1e-5, a.toArray() + ' differs from ' + b.toArray())
+  const width = size('belt')[0]
+  const reference = spare.groups
+  const treadSize = dimensions(reference.tread0)
+  const guideSize = dimensions(reference.guidePair)
+  const drumSize = dimensions(reference.roller1)
+  assert.ok(Math.abs(drumSize.x - drumSize.y) < 1e-5)
+
+  function resize(length) {
+    obj.scale.x = length / width
+    fitBelt(groups, length)
+    obj.updateMatrixWorld()
+    const pairs = groups.guides.children.filter((g) => g.visible)
+    const treads = groups.conveyor.children.filter((g) => g.visible && g.name.startsWith('tread'))
+    for (const pair of pairs) close(dimensions(pair), guideSize)
+    for (const tread of treads) {
+      if (length >= 1) close(dimensions(tread), treadSize)
+      const box = new Box3().setFromObject(tread, true)
+      assert.ok(box.min.x >= -length / 2 && box.max.x <= length / 2)
+    }
+    for (const sign of [-1, 1]) {
+      const drum = groups['roller' + sign]
+      const extent = dimensions(drum)
+      if (length >= 1) close(extent, drumSize)
+      assert.ok(Math.abs(extent.x - extent.y) < 1e-5)
+      const x = sign * drum.getWorldPosition(new Vector3()).x
+      assert.ok(x >= extent.x / 2 && x + extent.x / 2 <= length / 2)
+      if (length >= 1) assert.ok(Math.abs(x + 0.22 - length / 2) < 1e-5)
+    }
+    return [pairs.length, treads.length]
+  }
+
+  const base = resize(width)
+  const extended = resize(6.8)
+  const longest = resize(19)
+  for (let i = 0; i < 2; i++) assert.ok(base[i] > 0 && base[i] < extended[i] && extended[i] < longest[i])
+  assert.deepEqual(resize(0.5), [0, 1])
+  const short = groups.treadShort
+  const start = short.position.x
+  workshopMotion({ ...belt, length: 0.5 }, groups, 0.01)
+  assert.ok(short.visible && Math.abs(short.position.x - start - 0.0475) < 1e-6)
+  assert.deepEqual(resize(19), longest)
+  assert.deepEqual(resize(width), base)
+  const after = pose(spare.obj, 'belt')
+  assert.equal(after.size, untouched.size)
+  for (const [mesh, matrix] of untouched) assert.ok(after.get(mesh).equals(matrix))
+})
+
+test('A reversed conveyor keeps arrows, tread speed and round spinning drums aligned after a flip', () => {
+  const n = { ...part('belt'), length: 10, driveSign: -1, strength: 0.8 }
+  for (const sign of [-1, 1]) {
+    const { obj, groups } = makeRig(n)
+    obj.rotation.z = Math.PI / 6
+    obj.scale.x *= sign
+    const along = new Vector3(Math.cos(obj.rotation.z), Math.sin(obj.rotation.z), 0)
+    const start = groups.tread1.getWorldPosition(new Vector3())
+    workshopMotion(n, groups, 0.05)
+    const travel = groups.tread1.getWorldPosition(new Vector3()).sub(start)
+    assert.ok(travel.distanceTo(along.clone().multiplyScalar(-sign * 4.75 * n.strength * 0.05)) < 1e-6)
+    const arrow = new Vector3().setFromMatrixColumn(groups.tread1.matrixWorld, 0)
+    assert.ok(arrow.distanceTo(along.multiplyScalar(-sign)) < 1e-6)
+    for (const drum of [groups.roller1, groups['roller-1']]) {
+      assert.ok(drum.rotation.z > 0)
+      drum.updateWorldMatrix(true, false)
+      const x = new Vector3().setFromMatrixColumn(drum.matrixWorld, 0)
+      const y = new Vector3().setFromMatrixColumn(drum.matrixWorld, 1)
+      assert.ok(Math.abs(x.length() - 1) < 1e-6 && Math.abs(y.length() - 1) < 1e-6)
+      assert.ok(Math.abs(x.dot(y)) < 1e-6)
+    }
+  }
+})
+
 test('A wired fan, lamp and extended conveyor wait for power and animate once driven', () => {
   const items = [
     part('switch', -10),
