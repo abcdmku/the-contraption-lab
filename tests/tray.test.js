@@ -1,7 +1,31 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { trayGrid, trayIconScale } from '../src/tray.js'
-import { size } from '../src/parts.js'
+import { trayCell, trayGrid, trayIconScale } from '../src/tray.js'
+import { parts, size } from '../src/parts.js'
+
+test('Every bin entry has a name, an identifiable compact label and independent stock', () => {
+  const compact = new Set()
+  for (const [type, [name]] of Object.entries(parts)) {
+    const cell = trayCell(type, name, 'preview', Infinity).replaceAll('<wbr>', '')
+    assert.ok(cell.includes('>' + name + '<'), type)
+    assert.ok(cell.includes('>∞<'), type)
+    const short = cell.match(/<\/span><span>([^<]+)<\/span>/)?.[1] ?? name
+    assert.ok(short && !compact.has(short), short)
+    compact.add(short)
+  }
+  for (const n of [0, 1, 2]) {
+    const entry = trayCell('bowling', 'Bowling ball', 'preview', n)
+    assert.ok(entry.includes('class="stock">' + n + '<'))
+    assert.ok(!entry.includes('∞'))
+  }
+})
+
+test('Free build leaves room for labels on short landscape screens', () => {
+  for (let height = 60; height <= 310; height++) {
+    const { rows } = trayGrid(80, height, 153, false, true)
+    assert.ok(rows >= 1 && height / rows >= 56)
+  }
+})
 
 test('A wider tray reveals more columns and a taller phone tray reveals more rows', () => {
   const narrow = trayGrid(99, 497, 106, false, true)

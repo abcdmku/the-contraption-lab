@@ -1,5 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { Box3, Matrix4, Vector3 } from 'three'
 import { ready, Simulation } from '../src/physics.js'
 import { levels } from '../src/levels.js'
 import { part, parts, size } from '../src/parts.js'
@@ -33,7 +34,8 @@ globalThis.document = { createElement: () => ({ getContext }) }
 after(() => {
   delete globalThis.document
 })
-const { model } = await import('../src/models.js')
+const { model, fulcrum } = await import('../src/models.js')
+const { thumbnailCamera } = await import('../src/thumbnailPose.js')
 const { art } = await import('../src/packs/art.js')
 const { electricMotion } = await import('../src/electricMotion.js')
 await ready
@@ -82,6 +84,41 @@ function pose(obj, type) {
   })
   return meshes
 }
+
+test('Tray previews fill the native raster without clipping, stretching or changing editor poses', () => {
+  const preview = { width: 46, height: 32 }
+  for (const type of Object.keys(parts)) {
+    const obj = model(type)
+    if (type === 'seesaw') {
+      const stand = fulcrum()
+      stand.position.y = -1.05
+      obj.add(stand)
+    }
+    const camera = thumbnailCamera(type, obj, preview)
+    const bounds = new Box3(),
+      matrix = new Matrix4(),
+      point = new Vector3()
+    obj.traverseVisible((o) => {
+      if (!o.isMesh) return
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(o.matrixWorld)
+      const pts = o.geometry.attributes.position
+      for (let i = 0; i < pts.count; i++)
+        bounds.expandByPoint(point.fromBufferAttribute(pts, i).applyMatrix4(matrix))
+    })
+    const span = bounds.getSize(point)
+    const w = (span.x * preview.width) / 2,
+      h = (span.y * preview.height) / 2
+    assert.ok(Math.abs(Math.max(w / 42, h / 28) - 1) < 1e-5, type)
+    assert.ok(bounds.min.z >= -1 && bounds.max.z <= 1, type)
+    const center = bounds.getCenter(point)
+    assert.ok(Math.hypot(center.x, center.y) < 1e-5, type)
+    if (['belt', 'button', 'skillet', 'poolCue', 'plank'].includes(type))
+      assert.ok(h >= 14, type + ' is too thin to read')
+    if (type === 'basketball') assert.ok(Math.abs(w - h) < 0.2)
+  }
+  assert.equal(model('toaster').getObjectByName('toasterBread').position.y, 1)
+  assert.equal(model('jack').getObjectByName('lift').position.y, 0)
+})
 
 test('All models have visible geometry and their animated groups respond during play', () => {
   const pending = new Set()

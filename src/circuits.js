@@ -191,7 +191,7 @@ export function power(nodes, time, sound = () => {}, plan = emptyPlan, world) {
     n.active = true
     n.activatedAt = time
     n.source = source
-    sound(cues[n.type] || 'spark', 0.65)
+    sound(cues[n.type] || 'spark', 0.65, n.x, n.type)
   }
   for (const sensor of sensors) {
     const n = nodes[sensor.index]
@@ -237,6 +237,6 @@ export function power(nodes, time, sound = () => {}, plan = emptyPlan, world) {
     if (!b.active || b.spent || time - b.activatedAt < 0.65) continue
     b.spent = true
     b.pulse = time
-    sound('boom')
+    sound('boom', 1, b.x, b.type)
   }
 }

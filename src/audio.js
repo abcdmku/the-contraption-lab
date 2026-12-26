@@ -10,8 +10,39 @@ const samples = new Map()
 const voices = new Set()
 const beds = new Map()
 const last = new Map()
-const cooldown = { knock: 0.06, motor: 0.33, boom: 0.13, boing: 0.09, spark: 0.08, bell: 0.15, zap: 0.12 }
-const clips = ['click', 'knock', 'switch', 'motor', 'bell', 'whoosh', 'win']
+const cooldown = {
+  knock: 0.066,
+  motor: 0.33,
+  boom: 0.14,
+  boing: 0.11,
+  spark: 0.11,
+  bell: 0.12,
+  zap: 0.16,
+  glass: 0.13,
+}
+const clips = [
+  'tap',
+  'wood',
+  'clack',
+  'toggle',
+  'chime',
+  'rubber',
+  'metal',
+  'glass',
+  'spring',
+  'start',
+  'boom',
+  'cannon',
+  'burst',
+  'rocket',
+  'spark',
+  'laser',
+  'rush',
+  'air',
+  'drive',
+]
+  .map((name) => 'fx-' + name)
+  .concat('win')
 const url = (name) => new URL('audio/' + name + '.mp3', document.baseURI)
 const clamp = (v) => Math.max(0, Math.min(v, 1))
 const pan = (x) => (Number.isFinite(x) ? Math.max(-0.72, Math.min(0.72, x * 0.06)) : 0)
@@ -48,7 +79,9 @@ function loadClips(ctx) {
       .then((buffer) => {
         if (ctx === context) samples.set(name, buffer)
       })
-      .catch(() => {}) // The dry mechanical layers also work without samples.
+      .catch(() => {
+        if (ctx === context) samples.delete(name)
+      })
   }
 }
 
@@ -182,14 +215,59 @@ const padded = new Set([
   'balloon',
   'hay',
 ])
-export function sound(name, volume = 1, x = 0, material = '') {
+// One shared, decoded sample bank. Variation follows the impact and the
+// surface. Keep sustained machinery on separate buses from short one-shots.
+export function cueFor(name, material, other) {
+  if (name === 'knock') {
+    if (material === 'cueBall' || material === 'stripeBall') return 'clack'
+    if (padded.has(material) || padded.has(other)) return 'rubber'
+    if (resonant.has(material) || material === 'silverColumn') return 'metal'
+    if (material === 'waterDrop' || material === 'coffeeDrop') return null
+    return 'wood'
+  }
+  if (name === 'boom') return material === 'cannon' || material === 'lightCannon' ? 'cannon' : 'boom'
+  if (name === 'whoosh') return material === 'rocket' ? 'rocket' : 'rush'
+  return {
+    click: 'tap',
+    pick: 'tap',
+    drop: 'wood',
+    switch: 'toggle',
+    bell: 'chime',
+    glass: 'glass',
+    boing: 'spring',
+    spark: 'spark',
+    motor: 'start',
+    run: 'start',
+    stop: 'toggle',
+    zap: 'laser',
+    pop: 'rubber',
+  }[name]
+}
+const mix = {
+  click: [0.32, 1.32],
+  pick: [0.31, 1.15],
+  drop: [0.53, 0.86],
+  switch: [0.55, 1],
+  bell: [0.65, 1],
+  glass: [0.59, 1.06],
+  boing: [0.46, 1.33],
+  spark: [0.24, 1.4],
+  motor: [0.42, 1.13],
+  run: [0.59, 1.32],
+  stop: [0.53, 0.82],
+  zap: [0.42, 1.1],
+  pop: [0.46, 2.04],
+}
+export function sound(name, volume = 1, x = 0, material = '', other = '') {
   const ctx = context
   if (muted || !effectsVolume || !ctx || ctx.state !== 'running' || !Number.isFinite(volume) || volume <= 0)
     return
-  if (voices.size >= 24 && name !== 'win') return
+  if (voices.size >= 24 && !['win', 'boom', 'glass'].includes(name)) return
   const now = ctx.currentTime
-  if (now - (last.get(name) ?? -1) < (cooldown[name] ?? 0.04)) return
-  last.set(name, now)
+  const cue = cueFor(name, material, other)
+  const channel = name + ':' + cue + (x < -1 ? ':L' : x > 1 ? ':R' : '')
+  if (now - (last.get(channel) ?? -1) < (cooldown[name] ?? 0.04)) return
+  last.set(channel, now)
   const pitch = 0.94 + Math.random() * 0.12
   const output = spatial(x)
   function sample(cue, level, rate = 1, delay = 0) {
@@ -202,6 +280,25 @@ export function sound(name, volume = 1, x = 0, material = '') {
     track(source, gain)
     source.start(now + delay)
     return true
+  }
+  if (cue && samples.get('fx-' + cue)) {
+    const [gain, rate] = mix[name] ?? [0.55, 1]
+    const weight = clamp(volume)
+    if (name === 'knock') {
+      const speed = 1.22 - 0.36 * weight
+      sample('fx-' + cue, cue === 'rubber' ? 0.43 : 0.6, speed)
+      if (weight > 0.74 && cue === 'metal') sample('fx-wood', 0.25, 0.58)
+    } else if (name === 'boom') {
+      sample('fx-boom', cue === 'cannon' ? 0.46 : 0.76, cue === 'cannon' ? 1.65 : 0.93)
+      if (cue === 'cannon') sample('fx-cannon', 0.45, 1.17)
+      if (material === 'remoteBomb') sample('fx-burst', 0.48, 1.12, 0.03)
+    } else {
+      sample('fx-' + cue, gain, rate)
+      if (name === 'run') sample('fx-toggle', 0.44, 0.83)
+      if (name === 'boing') sample('fx-clack', 0.35, 0.74)
+      if (cue === 'rocket') sample('fx-rush', 0.38, 0.85)
+    }
+    return
   }
 
   // Pitch curves also sweep the resonant filter of the shared noise sample.
@@ -251,25 +348,22 @@ export function sound(name, volume = 1, x = 0, material = '') {
   }
   switch (name) {
     case 'click':
-      if (!sample('click', 0.49)) clack(0, 0.69)
+      clack(0, 0.69)
       break
     case 'pick':
-      sample('click', 0.33, 1.22)
       layer('triangle', [370, 1100], 0.115, 0.17)
       break
     case 'drop':
-      if (!sample('knock', 0.55, 0.82)) clack(0, 0.8)
+      clack(0, 0.8)
       layer('sine', [269, 86], 0.147, 0.27)
       break
     case 'switch':
-      if (sample('switch', 0.59)) break
       clack(0, 0.87)
       clack(0.061, 1)
       layer('square', [169, 105], 0.085, 0.063, 0.064)
       break
     case 'knock':
       if (resonant.has(material)) {
-        sample('click', 0.4, 0.77)
         layer('sine', [883, 872], 0.26, 0.16)
         layer('sine', [2350, 2340], 0.17, 0.075)
         layer('noise', [3700, 920], 0.035, 0.3)
@@ -281,43 +375,41 @@ export function sound(name, volume = 1, x = 0, material = '') {
         layer('noise', [2200, 1100], 0.138, 0.17)
       } else {
         const hard = material === 'stone' || material === 'bricks'
-        if (!sample('knock', 0.61, hard ? 1.26 : 1)) layer('noise', [1610, 415], 0.09, 0.32)
+        layer('noise', [1610, 415], 0.09, 0.32)
         layer('sine', hard ? [428, 235] : [285, 175], 0.155, 0.2)
       }
       break
     case 'boing':
-      sample('click', 0.25, 0.86)
       layer('triangle', [110, 598, 167, 484, 230, 396, 310], 0.48, 0.27, 0, 0.021)
       layer('sine', [780, 286, 838, 296, 540], 0.34, 0.095)
       break
     case 'bell':
-      if (!sample('bell', 0.63)) ding(0)
+      ding(0)
       break
     case 'win':
-      sample('switch', 0.41, 0.92)
+      sample('fx-toggle', 0.41, 0.92)
       if (!sample('win', 0.68, 1, 0.12)) ding(0.15)
-      sample('bell', 0.4, 1, 0.22)
+      sample('fx-chime', 0.4, 1, 0.22)
       break
     case 'fail':
       layer('sawtooth', [164, 144, 45], 0.51, 0.1, 0, 0.067)
       clack(0.4, 0.7)
       break
+    case 'glass':
     case 'spark':
       for (const delay of [0, 0.028, 0.085]) layer('noise', [6400, 3400], 0.056, 0.27, delay)
       break
     case 'motor':
     case 'run':
-      if (name === 'run' && !sample('switch', 0.65, 0.8)) clack(0, 0.94)
-      if (sample('motor', 0.54, name === 'run' ? 0.91 : 1.13, 0.05)) break
+      if (name === 'run') clack(0, 0.94)
       layer('sawtooth', [39, 119, 173], 0.53, 0.077, 0.018, 0.146)
       layer('noise', [300, 1560], 0.58, 0.14, 0.03, 0.12)
       break
     case 'stop':
       layer('triangle', [266, 88, 23], 0.29, 0.15)
-      if (!sample('switch', 0.45, 0.88, 0.08)) clack(0.16, 1)
+      clack(0.16, 1)
       break
     case 'boom':
-      sample('whoosh', 0.64, 0.61)
       layer('noise', [2100, 212], 0.29, 0.64)
       layer('noise', [445, 93], 0.89, 0.95, 0.017, 0.022)
       layer('sine', [139, 51, 27], 0.64, 0.48)
@@ -327,7 +419,6 @@ export function sound(name, volume = 1, x = 0, material = '') {
       layer('sine', [230, 950], 0.095, 0.3)
       break
     case 'whoosh':
-      sample('whoosh', 0.4, 1.2)
       layer('noise', [210, 2700, 245], 0.46, 0.29, 0, 0.18)
       break
     case 'squeak':
@@ -344,21 +435,23 @@ export function sound(name, volume = 1, x = 0, material = '') {
 // across the whole board. Even a crowded sandbox only needs three sources.
 function machineBed(name, count, sumX, hz, gain, time) {
   let bed = beds.get(name)
-  if (!count) {
-    if (!bed) return
+  const loop = samples.get(name === 'air' ? 'fx-air' : 'fx-drive')
+  if (bed && (!count || (loop && bed.source.buffer !== loop))) {
     fade(bed.gain.gain, 0, 0.025)
     bed.source.stop(context.currentTime + 0.16)
     beds.delete(name)
-    return
+    bed = null
   }
+  if (!count) return
   if (!bed) {
     const source = context.createBufferSource()
-    source.buffer = noise
+    source.buffer = loop || noise
     source.loop = true
+    if (loop) source.playbackRate.value = name === 'belt' ? 0.62 : name === 'air' ? 1.04 : 0.88
     const filter = context.createBiquadFilter()
-    filter.type = 'bandpass'
+    filter.type = loop ? 'lowpass' : 'bandpass'
     filter.frequency.value = hz
-    filter.Q.value = name === 'motor' ? 5 : 0.9
+    filter.Q.value = loop ? 0.52 : name === 'motor' ? 5 : 0.9
     const out = spatial(sumX / count)
     const gainNode = bus(context, out, 0)
     source.connect(filter).connect(gainNode)
@@ -367,11 +460,16 @@ function machineBed(name, count, sumX, hz, gain, time) {
     bed = { source, filter, gain: gainNode, out }
     beds.set(name, bed)
   }
+  if (loop) {
+    hz = name === 'air' ? 5200 : name === 'motor' ? 3100 : 1650
+    gain = name === 'air' ? 0.105 : name === 'motor' ? 0.17 : 0.13
+    gain *= 1 + 0.09 * Math.sin(4.2 * time)
+  }
   if (bed.out.pan) fade(bed.out.pan, pan(sumX / count), 0.09)
   fade(bed.filter.frequency, hz * (1 + 0.08 * Math.sin(time * 6)), 0.06)
   fade(bed.gain.gain, gain * Math.min(1.55, Math.sqrt(count)), 0.04)
 }
-const driven = new Set(['motor', 'mixer', 'dynamo', 'gear'])
+const driven = new Set(['motor', 'mixer', 'dynamo', 'gear', 'drill', 'powerSaw'])
 let lastMix = -1
 export function updateAudio(sim) {
   if (!context || context.state !== 'running') return
@@ -397,6 +495,7 @@ export function updateAudio(sim) {
     if (n.spent) continue
     if (
       (n.type === 'fan' && (!n.wired || n.active)) ||
+      (n.type === 'vacuum' && n.active) ||
       n.type === 'blimp' ||
       (n.type === 'pinwheel' && n.speed > 1)
     ) {

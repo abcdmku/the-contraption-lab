@@ -5,6 +5,7 @@ import { drive } from './machines.js'
 import { Rig } from './rope.js'
 import { definitions } from './packs/registry.js'
 import { facing } from './orientation.js'
+import { blastWave } from './blastWave.js'
 
 export const ready = R.init()
 export const dt = 1 / 120
@@ -164,27 +165,13 @@ export class Simulation {
     return n
   }
   explode(n) {
-    if (!n.spent) this.sound('boom')
-    n.spent = true
+    if (!n.body.isEnabled()) return
+    const center = n.body.translation()
+    if (!n.spent) this.sound('boom', 1, center.x, n.type)
+    n.spent = n.active = true
     n.pulse = this.time
     n.body.setEnabled(false)
-    const c = n.body.translation()
-    for (const item of this.loose) {
-      if (item.spent || !item.body.isEnabled()) continue
-      const p = item.body.translation(),
-        dx = p.x - c.x,
-        dy = p.y - c.y,
-        r = Math.hypot(dx, dy)
-      if (r > 0 && r < 5) {
-        // A pressure pulse adds radial momentum. A larger face intercepts
-        // more of the wave, while a heavy load accelerates less.
-        const [w, h] = size(item.type)
-        const mass = item.body.mass()
-        const area = spheres.includes(item.type) ? Math.PI * (w / 2) ** 2 : w * h
-        const impulse = Math.min(24 * mass, (19 - 3 * r) * area) / r
-        item.body.applyImpulse(v(dx * impulse, dy * impulse), true)
-      }
-    }
+    blastWave(this, center)
   }
   step(renderPose = false) {
     if (renderPose)
@@ -199,6 +186,7 @@ export class Simulation {
     power(this.nodes, this.time, this.sound, this.level, this.world)
     for (const n of this.nodes) {
       if (!n.spent) n.step?.(n, this, dt)
+      if (!n.spent && n.cookOffAt <= this.time) this.explode(n)
       if (n.type === 'bomb' && n.spent && n.body.isEnabled()) this.explode(n)
       if (n.type === 'rocket' && n.active) {
         const t = this.time - n.activatedAt
@@ -210,15 +198,40 @@ export class Simulation {
     for (const n of this.loose) keepInPlane(n.body)
     this.events.drainCollisionEvents((a, b, began) => {
       if (!began || this.time - this.lastHit < 0.049) return
-      const first = this.world.getCollider(a).parent(),
-        second = this.world.getCollider(b).parent(),
+      const left = this.world.getCollider(a),
+        right = this.world.getCollider(b)
+      if (left.isSensor() || right.isSensor()) return
+      const first = left.parent(),
+        second = right.parent(),
         v = first.linvel(),
         u = second.linvel()
-      const impact = Math.hypot(v.x - u.x, v.y - u.y)
+      // The solver has already reduced the incoming speed. A steel ball
+      // can be almost stationary after a hard landing. Recover the normal
+      // velocity change from all impulses on the contacting face.
+      let x,
+        impact = 0
+      this.world.contactPair(left, right, (manifold) => {
+        const normal = manifold.normal()
+        const rebound = Math.abs((v.x - u.x) * normal.x + (v.y - u.y) * normal.y)
+        let impulse = 0
+        for (let i = 0; i < manifold.numContacts(); i++) impulse += manifold.contactImpulse(i)
+        const change = impulse * (first.invMass() + second.invMass())
+        impact = Math.max(impact, rebound, change - rebound)
+        if (manifold.numSolverContacts()) x ??= manifold.solverContactPoint(0)?.x
+      })
+      // A very brief CCD hit may already have separated by the end of this step.
+      if (x === undefined) impact = Math.max(impact, Math.hypot(v.x - u.x, v.y - u.y))
       if (impact > 0.74) {
         this.lastHit = this.time
-        const surface = first.isDynamic() ? second : first
-        this.sound('knock', Math.min(1, impact / 6), first.translation().x, surface.userData?.type)
+        const billiard = [first, second].find((body) =>
+          ['cueBall', 'stripeBall'].includes(body.userData.type),
+        )
+        const surface = billiard ?? (first.isDynamic() ? second : first)
+        // A ball at the end of a long ramp belongs in that side's speaker,
+        // even when Rapier reports the ramp before the ball.
+        x ??= (first.isDynamic() ? first : second).translation().x
+        const other = first === surface ? second : first
+        this.sound('knock', Math.min(1, impact / 6), x, surface.userData.type, other.userData.type)
       }
     })
     this.check()

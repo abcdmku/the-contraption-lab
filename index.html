@@ -10,6 +10,7 @@
     <main>
       <aside class="gold" id="tools">
         <button id="menu" title="Game menu and saved machines" data-icon="disk"></button>
+        <button id="demos" title="Demo Theater (M)"><span data-icon="slate"></span>DEMOS</button>
         <button id="hint" title="Puzzle hint (H)" data-icon="bulb"></button>
         <button id="reset" title="Clear your parts" data-icon="broom"></button>
         <button id="help" title="How to play (?)" data-icon="question"></button>
@@ -25,6 +26,18 @@
         </div>
         <button id="sound" title="Toggle sound" data-icon="speaker"></button>
       </aside>
+      <header class="gold" id="bill" hidden>
+        <button id="shows" title="Demo Theater (M)">
+          <span data-icon="slate"></span><span>Demos</span>
+        </button>
+        <span id="feature"></span>
+        <button id="director" title="Toggle directed camera (F)">
+          <span data-icon="camera"></span><span>Director</span>
+        </button>
+        <button id="show-home" title="View whole machine (0)" data-icon="frame"></button>
+        <button id="show-sound" title="Toggle sound" data-icon="speaker"></button>
+        <button id="leave" title="Exit demo (Esc)"><span data-icon="x"></span><span>Exit</span></button>
+      </header>
       <section id="world">
         <canvas
           id="board"
@@ -62,6 +75,23 @@
         <button id="objective" title="Choose puzzle"><span id="goal"></span></button>
         <button id="next" title="Next puzzle" data-icon="next"></button>
       </footer>
+      <div id="deck" class="gold" hidden>
+        <div id="transport">
+          <button id="before" title="Previous demo (Left)" data-icon="prev"></button>
+          <button id="restart" title="Restart demo (R)" data-icon="arrow-counter-clockwise"></button>
+          <button id="pause" title="Pause demo (Space)" data-icon="pause"></button>
+          <button id="after" title="Next demo (Right)" data-icon="next"></button>
+          <button id="speed" title="Change playback speed">1×</button>
+        </div>
+        <div id="monitor">
+          <div id="cue" aria-live="polite"></div>
+          <div id="timeline">
+            <input id="shuttle" aria-label="Demo playhead" type="range" min="0" step="1" value="0" />
+            <span id="counter"></span>
+          </div>
+        </div>
+        <button id="remix" title="Edit a separate copy"><span data-icon="hammer"></span>Remix</button>
+      </div>
     </main>
     <dialog id="panel" class="gold"></dialog>
     <div

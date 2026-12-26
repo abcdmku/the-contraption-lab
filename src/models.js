@@ -294,30 +294,6 @@ function fan(g) {
   cyl(motor, enamel.ink, 0, 0, 0.345, 0.229, 0.086, 'z')
   ring(motor, M.chrome, 0, 0, 0.401, 0.178, 0.032, 'z')
   orb(motor, M.steel, 0, 0, 0.415, 0.143).scale.z = 0.58
-  const breeze = new T.MeshBasicMaterial({
-    color: 0xf2ffff,
-    transparent: true,
-    opacity: 0.78,
-    depthWrite: false,
-    toneMapped: false,
-  })
-  for (let i = 0; i < 6; i++) {
-    const gust = group(g, 0, 1.47, -0.77, 'gust' + i)
-    const wind = cable(
-      gust,
-      breeze,
-      [
-        [-0.56, 0, 0],
-        [-0.09, 0.025, 0],
-        [0.32, -0.03, 0],
-        [0.56, 0, 0],
-      ],
-      0.041,
-      10,
-    )
-    wind.castShadow = false
-    gust.visible = false
-  }
 }
 function crate(g) {
   const mark = textMaterial('↑↑', '#633815')

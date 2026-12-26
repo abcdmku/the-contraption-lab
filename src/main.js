@@ -4,7 +4,7 @@ import './style.css'
 import * as view from './view.js'
 import { parts, part, size, dynamic, adjustable, footprint, spheres } from './parts.js'
 import { icon, stippling } from './icons.js'
-import { trayGrid, traySizer, trayIconScale } from './tray.js'
+import { trayCell, trayGrid, traySizer, trayIconScale } from './tray.js'
 import { flipPart } from './orientation.js'
 import { applySettings, settingsFor } from './settings.js'
 import { Simulation, ready, dt } from './physics.js'
@@ -14,6 +14,10 @@ import { choosePuzzle, choosePart } from './library.js'
 import { mute, unlock, sound, updateAudio, setVolumes } from './audio.js'
 import { validateBuild, puzzleId } from './saves.js'
 import { levels, free } from './levels.js'
+import { theater } from './theater.js'
+import { identify } from './identify.js'
+import { findShow } from './demos/index.js'
+import { machineFor } from './demos/playback.js'
 const $ = (id) => document.getElementById(id)
 const canvas = $('board'),
   panel = $('panel'),
@@ -31,6 +35,7 @@ document.querySelectorAll('[data-icon]').forEach((btn) => sprite(btn, btn.datase
 document.querySelectorAll('button[title]').forEach((btn) => btn.setAttribute('aria-label', btn.title))
 let index = 0,
   level,
+  remix,
   items = [],
   links = [],
   cables = [],
@@ -90,8 +95,10 @@ const volume = {
 const routing = () => ({ links, cables, cuts })
 const rebuild = () => view.setPieces(items, routing())
 const state = () => ({ build: items.slice(level.fixed.length), ...routing() })
-const stateKey = () => 'machine.' + puzzleId(level)
-const fileData = () => ({ version: 2, id: puzzleId(level), index, ...state() })
+const workspace = () => (remix ? 'remix.' + remix.id : puzzleId(level))
+const stateKey = () => 'machine.' + workspace()
+const goalText = () => (remix ? remix.title + ' • Your remix' : level.goal)
+const fileData = () => ({ version: 2, id: puzzleId(level), index, remix: remix?.id, ...state() })
 const persist = () => save(stateKey(), fileData())
 const snap = (n) => Math.round(n * 4) / 4
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
@@ -130,7 +137,7 @@ function toggleHint(on) {
   view.hint(on ? level.solution : [])
   $('hint').classList.toggle('on', on)
 }
-function load(i) {
+function load(i, show = null) {
   if (sim) stop()
   else if ($('run').classList.contains('running')) resetView()
   panel.close()
@@ -139,26 +146,29 @@ function load(i) {
   watch = -1
   index = i === -1 ? -1 : (i + levels.length) % levels.length
   level = index === -1 ? free : levels[index]
-  save('current', puzzleId(level))
+  remix = show
+  save('current', workspace())
   if (index >= 0) {
     recent = index
     save('recent', puzzleIds[index])
   }
   undo = []
   redo = []
-  $('goal').textContent = level.goal
+  $('goal').textContent = goalText()
   $('objective').title = index === -1 ? 'Free build' : 'Puzzle ' + (index + 1) + ' • ' + level.title
   $('world').classList.toggle(
     'aqua',
-    [
-      'Workshop',
-      'Balancing Act',
-      'Water Works',
-      'Breakfast Club',
-      'Wind Tunnel',
-      'Light Show',
-      'Clockwork Critters',
-    ].includes(level.chapter),
+    remix
+      ? remix.aqua
+      : [
+          'Workshop',
+          'Balancing Act',
+          'Water Works',
+          'Breakfast Club',
+          'Wind Tunnel',
+          'Light Show',
+          'Clockwork Critters',
+        ].includes(level.chapter),
   )
   $('workshop').classList.toggle('on', level === free)
   $('workshop').title = level === free ? 'Parts catalog' : 'Free build'
@@ -168,7 +178,7 @@ function load(i) {
   view.home()
   toggleHint(false)
   toast('')
-  const legacyKey = index === -1 ? 'sandbox' : index < 14 ? 'puzzle' + index : null
+  const legacyKey = remix ? null : index === -1 ? 'sandbox' : index < 14 ? 'puzzle' + index : null
   const data = read(stateKey(), legacyKey ? read(legacyKey, null) : null)
   let clean
   if (data) {
@@ -178,7 +188,13 @@ function load(i) {
       toast('This save could not be loaded. Starting fresh.')
     }
   }
-  restore(clean)
+  restore(clean ?? (remix ? machineFor(remix) : null))
+  if (remix)
+    toast(
+      clean
+        ? 'Your saved remix. Use the disk menu to restore the original.'
+        : 'Edit any part. This copy saves separately.',
+    )
 }
 function available(t) {
   return level.stock[t] - items.slice(level.fixed.length).filter((p) => p.type === t).length
@@ -189,6 +205,7 @@ function turnPage(direction) {
   inventory()
 }
 function inventory(resizing = false) {
+  if (!tray.clientWidth || !tray.clientHeight) return
   const types = Object.keys(level.stock)
   const bottom = drawer.bottom()
   const { columns, rows, expanded } = trayGrid(
@@ -225,12 +242,7 @@ function inventory(resizing = false) {
     btn.disabled = n <= 0 || !!sim
     btn.title = parts[t][0] + ' • ' + parts[t][4]
     btn.setAttribute('aria-label', parts[t][0])
-    btn.innerHTML =
-      '<img draggable="false" src="' +
-      view.thumbnail(t) +
-      '" alt=""><span>' +
-      (n === Infinity ? '∞' : n) +
-      '</span>'
+    btn.innerHTML = trayCell(t, parts[t][0], view.thumbnail(t), n)
     tray.append(btn)
   }
 }
@@ -583,6 +595,7 @@ function pointDown(e) {
     drag.mode !== 'pinch' &&
     drag.id !== e.pointerId
   ) {
+    if (cinema.active()) cinema.manual()
     const first = drag
     cancelDrag()
     canvas.setPointerCapture(e.pointerId)
@@ -611,12 +624,21 @@ function pointDown(e) {
   }
   if (e.target !== canvas) return
   const i = view.pick(x, y, touch ? 20 : 0)
+  if (cinema.active()) {
+    if (e.button === 0 && !e.shiftKey && cinema.follow(i)) return
+    if (touch && i >= 0) inspection.show(cinema.typeAt(i), x, y)
+    drag = { mode: e.button === 1 || e.shiftKey ? 'pan' : 'orbit', x, y, id: e.pointerId }
+    return
+  }
   if (e.button === 2 || (e.altKey && !pending && !movable(i)))
     drag = { mode: 'orbit', x, y, id: e.pointerId }
   else if (e.button === 1 || e.shiftKey) drag = { mode: 'pan', x, y, id: e.pointerId }
   else if (sim) {
     if (i >= 0 && dynamic.includes(sim.nodes[i].type)) setFollow(true, i)
-    else drag = { mode: 'orbit', x, y, id: e.pointerId }
+    else {
+      if (touch && i >= 0) inspection.show(sim.nodes[i]?.type, x, y)
+      drag = { mode: 'orbit', x, y, id: e.pointerId }
+    }
   } else if (tether.length) tie(i)
   else if (pending) create(pending, e)
   else if (i >= 0 && movable(i)) {
@@ -674,6 +696,7 @@ function pointMove(e) {
   } else {
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
+    if (cinema.active() && (dx || dy)) cinema.manual()
     if (drag.mode === 'orbit') view.orbit(dx, dy)
     else view.pan(dx, dy)
     drag.x = e.clientX
@@ -725,6 +748,7 @@ window.addEventListener('blur', cancelDrag)
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onwheel = (e) => {
   e.preventDefault()
+  if (cinema.active()) cinema.manual()
   view.magnify(Math.exp(-e.deltaY * 0.0013), e.clientX, e.clientY)
 }
 let scrollDistance = 0,
@@ -780,7 +804,7 @@ function resetView() {
   }
   if (follow) view.home()
   rebuild()
-  $('goal').textContent = level.goal
+  $('goal').textContent = goalText()
   view.hint(showHint ? level.solution : [])
   $('run').classList.remove('running')
   sprite($('run').firstElementChild, 'play')
@@ -885,7 +909,7 @@ function menu() {
   modal(
     'THE CONTRAPTION LAB',
     '<h2>' +
-      (index === -1 ? 'Free build' : 'Puzzle ' + (index + 1) + ' • ' + level.title) +
+      (remix ? goalText() : index === -1 ? 'Free build' : 'Puzzle ' + (index + 1) + ' • ' + level.title) +
       '</h2><p>' +
       done.size +
       ' of ' +
@@ -893,7 +917,22 @@ function menu() {
       ' puzzles solved</p>',
     [
       ['Puzzles', puzzles],
+      ['Demo Theater', cinema.gallery],
       ['Free build', () => load(-1)],
+      ...(remix
+        ? [
+            [
+              'Restore original',
+              () => {
+                stop()
+                const before = undoable()
+                restore(machineFor(remix))
+                commit(before)
+                toast('Original restored. Undo to bring back your changes.')
+              },
+            ],
+          ]
+        : []),
       ['How to play', help],
       [
         slow ? 'Half speed' : 'Full speed',
@@ -955,7 +994,7 @@ function puzzles() {
 function help() {
   modal(
     'HOW TO PLAY',
-    '<div class="info"><p>Drag parts from the tray into the scene or tap a part and then tap its destination. You can move the parts you add. The starting pieces stay put until you press Run.</p><p>Drag the gold handle to reveal more parts. Double-click it to reset.</p><p>Turn a part with Q or R. Press X to mirror it left to right. In Free Build press P on a ball, timer or machine to tune it. Use the arrow keys to nudge it, or Delete to put it back.</p><p>Press Space to run or stop. The bulb reveals a hint. In free build the bulb opens the parts catalog. Select a part and use the plug (C) to add or remove a wire or belt. Use the chain (T) to tie a rope. Scissors detach all links. Hold Alt while placing to skip surface snapping.</p><p>Drag empty space to pan. Right-drag to orbit. Scroll to zoom. On touchscreens, drag with two fingers to orbit or pinch to zoom.</p><p>Turn on the movie camera to follow a moving part. Click another moving part to switch the view. The target resets the camera.</p></div>',
+    '<div class="info"><p>Drag parts from the tray into the scene or tap a part and then tap its destination. You can move the parts you add. The starting pieces stay put until you press Run.</p><p>Drag the gold handle to reveal more parts. Double-click it to reset. Point at any part on the board to see its name and how it works.</p><p>Press M for Demo Theater. Click a moving part to follow it. Remix opens a separate copy you can edit and save.</p><p>Turn a part with Q or R. Press X to mirror it left to right. In Free Build press P on a ball, timer or machine to tune it. Use the arrow keys to nudge it, or Delete to put it back.</p><p>Press Space to run or stop. The bulb reveals a hint. In free build the bulb opens the parts catalog. Select a part and use the plug (C) to add or remove a wire or belt. Use the chain (T) to tie a rope. Scissors detach all links. Hold Alt while placing to skip surface snapping.</p><p>Drag empty space to pan. Right-drag to orbit. Scroll to zoom. On touchscreens, drag with two fingers to orbit or pinch to zoom.</p><p>Turn on the movie camera to follow a moving part. Click another moving part to switch the view. The target resets the camera.</p></div>',
     [
       ['Puzzles', puzzles],
       ['Free build', () => load(-1)],
@@ -1008,6 +1047,7 @@ function toggleSound() {
   muted = !muted
   mute(muted)
   sprite($('sound'), muted ? 'mute' : 'speaker')
+  sprite($('show-sound'), muted ? 'mute' : 'speaker')
   save('mute', muted)
   sound('click')
 }
@@ -1031,7 +1071,9 @@ function importBuild() {
       const i = resolveIndex(data.version === 2 ? data.id : data.index)
       if (i == null || ![1, 2].includes(data.version)) throw Error()
       const clean = validateBuild(data, i === -1 ? free : levels[i])
-      load(i)
+      const destination = i === -1 ? (findShow(data.remix) ?? remix) : null
+      if (data.remix != null && destination?.id !== data.remix) throw Error()
+      load(i, destination)
       const before = undoable()
       restore(clean)
       commit(before)
@@ -1114,9 +1156,27 @@ function victory() {
     'Back to machine',
   )
 }
+const cinema = theater({
+  toggleSound,
+  isMuted: () => muted,
+  enter() {
+    cancelDrag()
+    deselect()
+    view.hint([])
+  },
+  restore() {
+    cancelDrag()
+    rebuild()
+    if (sim) view.animate(sim, follow ? watch : -1, elapsed / dt, 0)
+    else view.hint(showHint ? level.solution : [])
+    refresh()
+  },
+  remix: (show) => load(-1, show),
+})
 const handlers = {
   run,
   menu,
+  demos: cinema.gallery,
   levels: puzzles,
   objective: puzzles,
   prev: () => load(index === -1 ? recent : index === 0 ? levels.length - 1 : index - 1),
@@ -1145,6 +1205,11 @@ const handlers = {
   },
   workshop: () => (level === free ? catalog() : load(-1)),
 }
+const inspection = identify(canvas, (x, y) => {
+  if (panel.open || drag || tether.length || pending) return
+  const i = view.pick(x, y)
+  return cinema.active() ? cinema.typeAt(i) : (sim?.nodes ?? items)[i]?.type
+})
 for (const [id, fn] of Object.entries(handlers))
   $(id).onclick = () => {
     sound('click', 0.36)
@@ -1154,6 +1219,8 @@ document.addEventListener('keydown', (e) => {
   unlock()
   if (panel.open || (e.repeat && e.key === ' ')) return
   const k = e.key.toLowerCase()
+  if (cinema.active()) return cinema.key(e)
+  if (k === 'm' && !e.ctrlKey && !e.metaKey && !drag) return cinema.gallery()
   if (drag?.mode === 'tray') {
     if (k === 'escape') cancelDrag()
     return
@@ -1204,6 +1271,12 @@ let last = 0,
 function frame(t) {
   requestAnimationFrame(frame)
   const delta = Math.min(0.12, (t - last) * 0.001)
+  if (cinema.active()) {
+    cinema.frame(delta)
+    last = t
+    view.draw()
+    return
+  }
   updateAudio(sim && !panel.open ? sim : null)
   if (sim && !panel.open) {
     try {
@@ -1235,7 +1308,11 @@ function frame(t) {
 if (read('mute', false)) toggleSound()
 setVolumes(volume.music / 100, volume.effects / 100)
 await ready
-load(resolveIndex(read('current', 0)) ?? 0)
+const current = read('current', 0)
+const savedRemix = typeof current === 'string' && current.startsWith('remix.') && findShow(current.slice(6))
+if (savedRemix) load(-1, savedRemix)
+else load(resolveIndex(current) ?? 0)
+cinema.fromURL()
 view.draw()
 $('loading').remove()
 new ResizeObserver(() => inventory(true)).observe(tray)

@@ -20,7 +20,7 @@ const xy = (x, y) => ({ x, y, z: 0 })
 function pulse(sim, node, sound) {
   node.active = true
   node.pulse = sim.time
-  if (sound) sim.sound(sound)
+  if (sound) sim.sound(sound, 1, node.x, node.type)
 }
 
 // Unloaded stroke energy, moving plate mass, elastic return of the impact.

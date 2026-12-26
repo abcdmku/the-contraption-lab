@@ -63,6 +63,33 @@ function bitmap() {
 }
 
 const sprites = {
+  slate({ rect, line, poly }) {
+    // A clapperboard with a red screen and white play arrow.
+    rect(steel, 3, 12, 26, 17)
+    rect(white, 3, 12, 25, 16)
+    rect(ink, 4, 13, 23, 14)
+    rect(maroon, 5, 17, 21, 9)
+    rect(red, 6, 18, 19, 8)
+    line('#ff9070', 6, 18, 23, 18)
+    poly(white, 13, 18, 20, 22, 13, 25)
+    for (let x = 6; x < 24; x += 6) poly(white, x, 13, x + 3, 13, x + 1, 15, x - 2, 15)
+    poly(ink, 2, 8, 26, 2, 27, 6, 3, 12)
+    for (let x = 4; x < 24; x += 6) {
+      const y = 8 - Math.round((x - 4) / 4)
+      poly(white, x, y, x + 2, y - 1, x + 5, y + 1, x + 3, y + 2)
+    }
+    rect(gray, 3, 10, 4, 6)
+    rect(silver, 3, 10, 3, 5)
+    rect(ink, 4, 11, 1, 3)
+  },
+  pause({ rect, line }) {
+    for (const x of [6, 18]) {
+      rect(navy, x, 4, 8, 24)
+      rect(blue, x + 1, 5, 6, 21)
+      line(cyan, x + 1, 25, x + 1, 5, x + 6, 5)
+      line(white, x + 2, 17, x + 2, 6, x + 5, 6)
+    }
+  },
   'arrow-left'(p) {
     pageArrow(p, false)
   },

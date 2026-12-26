@@ -1,5 +1,6 @@
 import R from '@dimforge/rapier3d-compat'
 import { facing } from '../../orientation.js'
+import { jets, jetObstacle } from '../../airflow.js'
 
 const xy = (x, y) => ({ x, y, z: 0 })
 const timber = new Set(['logs', 'plank', 'crate', 'wall', 'timber'])
@@ -95,7 +96,8 @@ function pull(n, sim, dt) {
   if (n.on !== undefined && n.on !== on) sim.sound(on ? 'zap' : 'switch', 0.6, n.x)
   n.on = on
   if (!on) return
-  const tip = point(n, magnet ? 0.95 : 1.24)
+  const { intake, range, width, spread } = jets.vacuum
+  const tip = point(n, magnet ? 0.95 : intake)
   for (const piece of sim.loose) {
     const b = piece.body
     if (piece.spent || piece.inLauncher || !b.isEnabled()) continue
@@ -105,18 +107,10 @@ function pull(n, sim, dt) {
       dy = p.y - tip.y
     const axial = facing(n) * (dx * n.c + dy * n.s)
     const distance = Math.hypot(dx, dy)
-    if (axial <= 0 || distance > 6 || Math.abs(dy * n.c - dx * n.s) > 0.86 + axial * 0.42) continue
+    if (axial <= 0 || distance > range || Math.abs(dy * n.c - dx * n.s) > width + axial * spread) continue
     if (!magnet) {
       const ray = new R.Ray(tip, xy(dx, dy))
-      const obstacle = sim.world.castRay(
-        ray,
-        1,
-        true,
-        R.QueryFilterFlags.EXCLUDE_SENSORS,
-        undefined,
-        undefined,
-        n.body,
-      )
+      const obstacle = jetObstacle(sim, n, ray, 1)
       if (obstacle && obstacle.collider.parent().handle !== b.handle) continue
     }
     const v = b.linvel()

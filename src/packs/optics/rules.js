@@ -94,7 +94,7 @@ function activate(n, sim, cue) {
   if (n.active) return
   n.active = true
   n.activatedAt = sim.time
-  if (cue) sim.sound(cue, 0.55)
+  if (cue) sim.sound(cue, 0.55, n.x, n.type)
 }
 
 function receive(hit, sim) {
@@ -104,7 +104,7 @@ function receive(hit, sim) {
     activate(hit, sim, 'bell')
     for (const device of hit.powerOutputs) activate(device, sim, 'zap')
   } else if (hit.type === 'lightCannon') {
-    activate(hit, sim, 'pop')
+    activate(hit, sim, 'boom')
     const u = facing(hit) * hit.c,
       v = facing(hit) * hit.s
     sim.spawn('tennis', pos.x + 1.6 * u, pos.y + 1.6 * v, 12 * u, 12 * v)

@@ -7,10 +7,12 @@ import { workshopMotion, fitBelt } from './workshopMotion.js'
 import { electricMotion } from './electricMotion.js'
 import { toyMotion } from './toyMotion.js'
 import { art } from './packs/art.js'
-import { mat as M } from './materials.js'
+import { blastEffects } from './blastEffects.js'
+import { windEffects } from './wind.js'
 import { model, fulcrum } from './models.js'
 import { fitRail } from './scenery.js'
-import { size, offset, rad, sports } from './parts.js'
+import { size, offset, rad } from './parts.js'
+import { thumbnailCamera } from './thumbnailPose.js'
 import { facing } from './orientation.js'
 import { group, V } from './shapes.js'
 
@@ -54,47 +56,13 @@ export function thumbnail(type) {
   if (thumbs[type]) return thumbs[type]
   if (renderer.getContext().isContextLost()) return ''
   renderer.shadowMap.enabled = false
-  const camera = new T.OrthographicCamera(-1, 1, 0.7, -0.7, 0.1, 50)
   const m = model(type)
   if (type === 'seesaw') {
     const stand = fulcrum()
     stand.position.y = -1.05
     m.add(stand)
   }
-  const h = size(type)[1]
-  const center = V(0, h / 2 - offset(type), 0)
-  camera.position.set(
-    ...(sports[type] || type === 'bounce'
-      ? [0, 0, 12]
-      : type === 'domino' || type === 'wall' || type === 'gate'
-        ? [10, 5, 5]
-        : type === 'tower' || type === 'ramp'
-          ? [4, 3.8, 11]
-          : type === 'crate' || type === 'bucket' || type === 'button' || type === 'spring'
-            ? [3, 3, 12]
-            : [0.45, 0.8, 12]),
-  )
-  camera.lookAt(center)
-  camera.updateMatrixWorld()
-  // Center the cropped model in each parts drawer.
-  const bounds = new T.Box3()
-  m.traverseVisible((o) => {
-    if (!o.isMesh) return
-    o.updateWorldMatrix(true, false)
-    const matrix = new T.Matrix4().multiplyMatrices(camera.matrixWorldInverse, o.matrixWorld)
-    const pts = o.geometry.attributes.position
-    const v = V()
-    for (let i = 0; i < pts.count; i++)
-      bounds.expandByPoint(v.fromBufferAttribute(pts, i).applyMatrix4(matrix))
-  })
-  const span = bounds.getSize(V()),
-    c = bounds.getCenter(V())
-  const scale = Math.max(span.x / 2, span.y / 1.4) * 1.13
-  camera.left = c.x - scale
-  camera.right = c.x + scale
-  camera.top = c.y + 0.7 * scale
-  camera.bottom = c.y - 0.7 * scale
-  camera.updateProjectionMatrix()
+  const camera = thumbnailCamera(type, m, preview)
   studio.add(m)
   binPaint.draw(renderer, studio, camera, preview)
   renderer.readRenderTargetPixels(preview, 0, 0, preview.width, preview.height, pixels)
@@ -176,7 +144,8 @@ let links = [],
 export function setPieces(items, setup = {}) {
   plan = setup
   links = plan.links ?? []
-  particles.clear()
+  blasts.draw(null)
+  wind.draw(null)
   pieces.clear()
   objects = items.map(makePiece)
   arrange(items)
@@ -204,17 +173,22 @@ export function previewLead(items, indices, tail, joining = false) {
 }
 const failures = new Set(),
   oldRotation = new T.Quaternion()
-const burst = new T.MeshBasicMaterial({ color: 0xffe55c, toneMapped: false })
-const particles = group(scene)
-const sparkGeo = new T.OctahedronGeometry(0.13)
+const blasts = blastEffects()
+const wind = windEffects()
+scene.add(blasts.mesh, wind.mesh)
+export function stageLayer(layer, visible) {
+  if (visible) scene.add(layer)
+  else scene.remove(layer)
+  dirty = true
+}
 export function animate(sim, follow = -1, alpha = 1, frameTime = 1 / 60) {
-  particles.clear()
+  blasts.draw(sim)
+  wind.draw(sim)
   for (let i = 0; i < sim.nodes.length; i++) {
     const n = sim.nodes[i]
     if (!objects[i]) objects[i] = makePiece(n, i)
     const { m, anim: a, obj } = objects[i],
-      t = sim.time,
-      elapsed = t - n.pulse
+      t = sim.time
     if (n.type !== 'jack') m.position.copy(n.body.translation())
     m.quaternion.copy(n.body.rotation())
     if (n.previous) {
@@ -222,17 +196,6 @@ export function animate(sim, follow = -1, alpha = 1, frameTime = 1 / 60) {
       m.quaternion.slerp(oldRotation.copy(n.previous.rot), 1 - alpha)
     }
     m.visible = !n.spent
-    if (n.spent && elapsed < 0.55) {
-      for (let i = 0; i < 24; i++) {
-        const o = new T.Mesh(sparkGeo, i % 3 === 0 ? M.red : burst),
-          angle = i * 2.4
-        o.position
-          .copy(m.position)
-          .add(V(Math.cos(angle), Math.sin(angle), 0.4).multiplyScalar(elapsed * (3 + (i % 5))))
-        o.scale.setScalar(1.7 - elapsed * 3)
-        particles.add(o)
-      }
-    }
     try {
       if (art[n.type]) art[n.type].animate(n, a, t)
       else {
@@ -288,6 +251,17 @@ export function home() {
   azimuth = 0
   elevation = 0.048
   zoom = 1
+  updateCamera()
+}
+// Demo shots share the workshop camera. Keep the player's own framing intact.
+export function framing() {
+  return [focus.x, focus.y, zoom, azimuth, elevation]
+}
+export function frameShot([x, y, scale, yaw, pitch]) {
+  focus.set(x, y, 0)
+  zoom = scale
+  azimuth = yaw
+  elevation = pitch
   updateCamera()
 }
 home()

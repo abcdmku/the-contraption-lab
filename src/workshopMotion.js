@@ -1,6 +1,3 @@
-import { facing } from './orientation.js'
-import { inJet } from './airflow.js'
-
 // Cancel length scaling above the rotation, keeping the drum circular even
 // as its axle moves with the end of an adjustable conveyor.
 export function fitBelt(anim, length = 3.4) {
@@ -27,30 +24,6 @@ function beltMotion(n, a, time) {
   }
 }
 
-function fanMotion(a, time, n, sim) {
-  const origin = n.body.translation()
-  a.blades.rotation.z = -time * 17
-  for (let i = 0; i < 6; i++) {
-    const gust = a['gust' + i]
-    const lane = (i % 3) - 1
-    const u = (time * (1.41 - lane * 0.09) + (i * 5) / 6) % 1
-    const width = Math.sin(Math.PI * u)
-    gust.visible = width > 0.05
-    gust.position.x = 0.68 + u * 4.9
-    gust.position.y = 1.47 + lane * (0.52 + 0.39 * u) + 0.08 * Math.sin(i + time * 7)
-    if (sim && gust.visible) {
-      const x = facing(n) * (gust.position.x + 0.56 * width)
-      const y = gust.position.y - 1.21
-      gust.visible = inJet(sim, n, null, {
-        x: origin.x + x * n.c - y * n.s,
-        y: origin.y + x * n.s + y * n.c,
-      })
-    }
-    gust.rotation.z = lane * 0.08
-    gust.scale.set(width, 0.5 + 0.7 * width, 1)
-  }
-}
-
 export function workshopMotion(n, anim, time, obj, sim) {
   const dt = time - n.pulse
   switch (n.type) {
@@ -58,7 +31,8 @@ export function workshopMotion(n, anim, time, obj, sim) {
       if (!n.wired || n.active) beltMotion(n, anim, time - (n.activatedAt ?? 0))
       break
     case 'fan':
-      if (!n.wired || n.active) fanMotion(anim, (time - (n.activatedAt ?? 0)) * (n.strength ?? 1), n, sim)
+      if (!n.wired || n.active)
+        anim.blades.rotation.z = -17 * (time - (n.activatedAt ?? 0)) * (n.strength ?? 1)
       break
     case 'spring': {
       // The collision fires the spring at maximum compression. The platform

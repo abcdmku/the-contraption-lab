@@ -18,7 +18,7 @@ function crack(n, sim, dt) {
     if (!hit || hit.closing <= 0) continue
     const energy = 0.5 * other.body.mass() * hit.closing ** 2
     if (energy < 4) continue
-    activate(n, sim, 'pop')
+    activate(n, sim, 'glass')
     glass.setEnabled(false)
     // The fish jumps out of the broken bowl in its local forward direction.
     // Transfer some of the shock while keeping the striker free to continue.

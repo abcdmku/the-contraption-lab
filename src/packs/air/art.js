@@ -54,21 +54,6 @@ function bellows(g) {
   const press = group(g, -0.32, 1.026, 0, 'airPress')
   box(press, M.honey, 0, 0, 0, 1.76, 0.188, 0.98, 0.037)
   for (const x of [-0.66, 0.66]) bolt(press, x, 0, 0.49, 0.05)
-  const air = group(g, 1.2, 0.56, 0, 'airGust')
-  air.visible = false
-  for (let i = -1; i <= 1; i++)
-    cable(
-      air,
-      M.white,
-      [
-        [0, i * 0.046, 0],
-        [0.4, i * 0.09, 0],
-        [0.82, i * 0.17, 0],
-        [1.28 - Math.abs(i) * 0.24, i * 0.32, 0],
-      ],
-      0.028,
-      8,
-    )
 }
 function glider(g) {
   const nose = [0.875, -0.04, 0],
@@ -148,11 +133,6 @@ export function animate(n, a, time) {
     const compression = Math.max(0, 1 - elapsed / 0.51) * Math.min(1, elapsed / 0.068)
     a.airLeather.scale.y = 1 - 0.64 * compression
     a.airPress.position.y = 1.026 - 0.5 * compression
-    a.airGust.visible = elapsed < 0.33
-    if (a.airGust.visible) {
-      a.airGust.position.x = 1.2 + elapsed * 7
-      a.airGust.scale.x = 0.5 + elapsed * 2
-    }
   }
   if (a.airDome) {
     const air = n.inflation || 0

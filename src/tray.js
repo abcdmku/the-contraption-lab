@@ -5,6 +5,52 @@ export function trayIconScale([width, height]) {
   return Math.max(0.48, Math.min(1, span ** 0.56))
 }
 
+// Insert optional breaks only at natural compound boundaries. Keep the same
+// spelling as the parts catalog when the label fits on a single line.
+const labelBreaks = {
+  Basketball: 'Basket<wbr>ball',
+  Drawbridge: 'Draw<wbr>bridge',
+  Electromagnet: 'Electro<wbr>magnet',
+  Flashlight: 'Flash<wbr>light',
+  Flowerpot: 'Flower<wbr>pot',
+  Springboard: 'Spring<wbr>board',
+  Waterwheel: 'Water<wbr>wheel',
+  Weighbridge: 'Weigh<wbr>bridge',
+}
+
+// Shortened labels are used only for very narrow drawers. The full names
+// and descriptions remain available in the tooltips and accessible names.
+const compact = {
+  yellowBrick: 'Yellow brick',
+  clockMouse: 'Mouse',
+  mouseWheel: 'Wheel',
+  vacuum: 'Vacuum',
+  striker: 'Striker',
+  truck: 'Truck',
+  bounce: 'Rainbow',
+  beamSplitter: 'Splitter',
+  hopper: 'Hopper',
+  rollover: 'Star',
+  drill: 'Drill',
+  boxingGlove: 'Glove',
+  bowling: 'Bowling',
+  soccer: 'Soccer',
+  tennis: 'Tennis',
+  signal: 'Signal',
+  animalCage: 'Cage',
+  ballbox: 'Ball box',
+  dynamo: 'Dynamo',
+}
+
+export function trayCell(type, name, src, count) {
+  const full = labelBreaks[name] ?? name
+  const short = compact[type]
+  const caption = short ? `<span>${full}</span><span>${short}</span>` : full
+  const stock =
+    count === Infinity ? '<span class="unlimited">∞</span>' : `<span class="stock">${count}</span>`
+  return `<img draggable="false" src="${src}" alt=""><span class="caption">${caption}</span>${stock}`
+}
+
 // The tray grows across the board on desktop and up from the bottom on phones.
 // Keep the short side of each cell large enough to pick up a part.
 export function trayGrid(width, height, count, bottom, free) {
@@ -16,7 +62,10 @@ export function trayGrid(width, height, count, bottom, free) {
   }
   const capacity = Math.max(1, Math.floor(width / 76))
   const columns = Math.min(count, capacity)
-  const rows = free ? Math.max(4, Math.floor(height / 76)) : Math.ceil(count / columns)
+  // Keep four rows where possible. Short landscape screens need a smaller
+  // page so the name and the picture both fit inside each button.
+  const compactRows = Math.min(4, Math.floor(height / 56))
+  const rows = free ? Math.max(1, compactRows, Math.floor(height / 76)) : Math.ceil(count / columns)
   return { columns, rows, expanded: capacity > 1 }
 }
 

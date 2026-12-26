@@ -36,8 +36,7 @@ function shatter(n, sim, dt) {
     n.body.collider(0).setEnabled(false)
     n.hitX = facing(n) * ((point.x - center.x) * n.c + (point.y - center.y) * n.s)
     n.burst = -Math.min(4, closing / 3) * (normal.y * n.c - normal.x * n.s)
-    sim.sound('spark', 0.78, point.x)
-    sim.sound('pop', 0.5, point.x)
+    sim.sound('glass', 0.88, point.x, 'glass')
     return
   }
 }
