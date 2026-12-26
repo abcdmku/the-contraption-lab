@@ -7,6 +7,8 @@ const switches = new Set(['switch', 'flashlight', 'match'])
 const fuses = new Set(['candle', 'match', 'rocket', 'bomb', 'oilLamp', 'sparkler', 'remoteBomb'])
 const flames = new Set(['match', 'candle', 'flint', 'oilLamp', 'sparkler'])
 const delays = { wire: 0.13, belt: 0.26, light: 0.17, fire: 0.31 }
+// These devices announce the start of their actual motion in the tool step.
+const selfVoiced = new Set(['drill', 'powerSaw', 'vacuum', 'electromagnet'])
 const cues = {
   switch: 'switch',
   flashlight: 'click',
@@ -191,7 +193,7 @@ export function power(nodes, time, sound = () => {}, plan = emptyPlan, world) {
     n.active = true
     n.activatedAt = time
     n.source = source
-    sound(cues[n.type] || 'spark', 0.65, n.x, n.type)
+    if (!selfVoiced.has(n.type)) sound(cues[n.type] || 'spark', 0.65, n.x, n.type)
   }
   for (const sensor of sensors) {
     const n = nodes[sensor.index]

@@ -32,7 +32,9 @@ test('a reflected laser splits at the glass and fires the cannon along its new b
     centered('lightCannon', 5, 8, 30),
   ]
   for (const sign of [1, -1]) {
-    const [laser, splitter, cell, cannon, shot] = build(t, sign > 0 ? parts : parts.map(mirror), 1).nodes
+    // Sample the launch while the ball is still rising, before gravity
+    // has had time to take it past the apex.
+    const [laser, splitter, cell, cannon, shot] = build(t, sign > 0 ? parts : parts.map(mirror), 0.12).nodes
     assert.ok(splitter.active && cell.active && cannon.active)
     const [beam, reflected, straight] = laser.rays
     assert.equal(beam.x, -5 * sign)

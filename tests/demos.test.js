@@ -32,6 +32,17 @@ test('the demo reel has unique links and each machine can be edited and saved in
   }
 })
 
+test('Laser Loom frames both launches and finishes its camera move before the reel ends', (t) => {
+  const show = findShow('spectrum')
+  const take = new Take(show)
+  t.after(() => take.dispose())
+  take.advance(Math.round(3 / dt))
+  const launch = take.sim.nodes.find((n) => n.type === 'rocket').activatedAt
+  assert.ok(launch < 3)
+  assert.deepEqual(directedShot(show, launch).slice(0, 3), [0, 8, 1])
+  assert.deepEqual(directedShot(show, show.duration), directedShot(show, Infinity))
+})
+
 function pose(take) {
   return take.sim.nodes.map(({ type, body, spent, active }) => [
     type,

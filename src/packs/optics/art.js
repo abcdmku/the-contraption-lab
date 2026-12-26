@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mat as M, standard } from '../../materials.js'
 import { group, box, cyl, orb, ring, bolt, rod, beam, mesh, PI } from '../../shapes.js'
-import { definitions, segmentLimit } from './rules.js'
+import { beamSpeed, definitions, segmentLimit } from './rules.js'
 import { facing } from '../../orientation.js'
 
 const glass = standard(0x64dcff, 0.44, 0.14)
@@ -253,12 +253,15 @@ export function animate(n, anim, time) {
       sign * (ray.u * n.c + ray.v * n.s),
     )
     shaft.scale.x = ray.length
-    const place = (((time * 9 - ray.travel) % ray.length) + ray.length) % ray.length
+    // Keep a glint moving through the whole light path, including reflected
+    // and split branches. Short segments no longer restart the animation.
+    const place = (((time * (beamSpeed / 4) - ray.travel) % 24) + 24) % 24
+    pulse.visible = place < ray.length
     pulse.position.set(
       shaft.position.x + place * Math.cos(shaft.rotation.z),
       shaft.position.y + place * Math.sin(shaft.rotation.z),
       0.42,
     )
-    pulse.scale.x = Math.min(1, ray.length)
+    pulse.scale.x = Math.min(3.2, ray.length * 2)
   }
 }

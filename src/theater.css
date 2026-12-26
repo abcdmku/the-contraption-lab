@@ -299,8 +299,9 @@ main.screening {
   padding: 0.13em 0;
 }
 #show-sound.silent-start::after {
-  content: 'Tap for sound';
+  content: 'Replay with sound';
   position: absolute;
+  right: 0;
   z-index: 4;
   top: 100%;
   background: #fffbd4;

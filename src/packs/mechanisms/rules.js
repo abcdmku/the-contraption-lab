@@ -5,11 +5,11 @@ import { size } from '../../parts.js'
 
 const xy = (x, y) => ({ x, y, z: 0 })
 
-function pulse(n, sim, cue) {
+function pulse(n, sim, cue, x = n.x) {
   n.active = true
   n.activatedAt ??= sim.time
   n.pulse = sim.time
-  sim.sound(cue)
+  sim.sound(cue, 1, x, n.type)
 }
 
 // Look only for a closing impact on the broad upper face. A ball glancing
@@ -50,10 +50,12 @@ function trapDoor(n, sim, dt) {
     const arm = 0.44 * doorWidth + facing(n) * along
     if (arm * hit.energy < 0.08) return
     n.speed = Math.min(10, 5.5 + Math.sqrt(hit.energy * arm))
-    pulse(n, sim, 'switch')
+    pulse(n, sim, 'switch', hit.point.x)
   }
-  if (n.sweep !== -Math.PI / 2)
+  if (n.sweep !== -Math.PI / 2) {
     swing(n, doorWidth, -Math.min(Math.PI / 2, n.speed * (sim.time - n.pulse + dt)))
+    if (n.sweep === -Math.PI / 2) sim.sound('knock', 0.6, n.body.nextTranslation().x, n.type)
+  }
 }
 
 function springboard(n, sim, dt) {
@@ -68,12 +70,15 @@ function springboard(n, sim, dt) {
     if (arm <= 0) return
     const inertia = 3 + 0.18 * length ** 3 + hit.mass * arm ** 2
     n.speed = Math.sqrt((190 + 0.18 * hit.energy) / inertia)
-    pulse(n, sim, 'boing')
+    pulse(n, sim, 'boing', hit.point.x)
   }
   const elapsed = sim.time - n.pulse + dt
   const sweep = Math.max(0, Math.min(0.34, n.speed * elapsed, (0.36 + 0.34 / n.speed - elapsed) * 1.25))
   swing(n, length, sweep)
-  if (!sweep) n.speed = 0
+  if (!sweep) {
+    n.speed = 0
+    sim.sound('click', 0.52, n.x, n.type)
+  }
 }
 
 function pumpPoint(n, x, y) {
@@ -95,7 +100,7 @@ function bikePump(n, sim, dt) {
     const hit = strike(n, sim, n.handle.collider(0), dt)
     if (!hit || hit.energy < 0.45) return
     n.duration = 0.12 + 0.25 / Math.sqrt(1 + hit.energy)
-    pulse(n, sim, 'squeak')
+    pulse(n, sim, 'squeak', hit.point.x)
   }
   n.stroke = Math.min(1, (sim.time - n.pulse + dt) / n.duration)
   n.handle.setNextKinematicTranslation(pumpPoint(n, -0.58, 2.2 - n.stroke * 0.83))
@@ -115,7 +120,7 @@ function bikePump(n, sim, dt) {
     const speed = 0.8 / n.duration
     sim.spawn('balloon', p.x, p.y, -n.s * speed, n.c * speed)
     n.released = true
-    sim.sound('whoosh')
+    sim.sound('whoosh', 0.78, p.x, n.type)
   }
 }
 

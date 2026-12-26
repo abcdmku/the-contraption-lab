@@ -8,20 +8,22 @@ function release(n, sim, x, y, vx, vy) {
   const f = facing(n)
   n.pulse = sim.time
   n.drops = (n.drops || 0) + 1
+  const spoutX = center.x + f * n.c * x - n.s * y
   sim.spawn(
     'waterDrop',
-    center.x + f * n.c * x - n.s * y,
+    spoutX,
     center.y + f * n.s * x + n.c * y,
     f * n.c * vx - n.s * vy,
     f * n.s * vx + n.c * vy,
   )
+  sim.sound('drip', n.type === 'rainCloud' ? 0.35 : 0.5, spoutX, n.type)
 }
 
 function activate(n, sim, cue) {
   if (n.active) return
   n.active = true
   n.activatedAt = sim.time
-  if (cue) sim.sound(cue, 0.62)
+  if (cue) sim.sound(cue, 0.62, n.body.translation().x, n.type)
 }
 
 // A splash transfers momentum across the slanted cup, then the drop can fall
@@ -60,6 +62,7 @@ function wheel(n, sim, dt) {
       activate(n, sim, 'motor')
       for (const o of n.powerOutputs) if (!o.active) activate(o, sim, 'zap')
     }
+    if (sim.time - n.pulse > 0.1) sim.sound('drip', 0.45, pos.x, n.type)
     n.pulse = sim.time
   }
   n.wheelAngle = (n.wheelAngle || 0) + n.spin * dt
@@ -105,7 +108,6 @@ export const definitions = {
       const i = n.drops || 0
       if (i < 6 && sim.time - n.activatedAt >= 0.18 + 0.32 * i) {
         release(n, sim, 1.26, 0.35, 7, 0)
-        sim.sound('pop', 0.28)
       }
     },
   },
@@ -124,6 +126,7 @@ export const definitions = {
         if (Math.abs(x) > 0.74) continue
         drop.spent = true
         drop.body.setEnabled(false)
+        if (sim.time - n.pulse > 0.1) sim.sound('drip', 0.5, hit.point.x, n.type)
         n.pulse = sim.time
         activate(n, sim, 'bell')
       }

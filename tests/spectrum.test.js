@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { part, size } from '../src/parts.js'
-import { ready, Simulation } from '../src/physics.js'
+import { dt, ready, Simulation } from '../src/physics.js'
 import { flipPart } from '../src/orientation.js'
 import { segmentLimit } from '../src/packs/optics/rules.js'
 
@@ -17,6 +17,39 @@ function run(t, items, ticks = 180) {
   for (let i = 0; i < ticks; i++) sim.step()
   return sim.nodes
 }
+
+test('Every laser crosses the board in under a tenth of a second, including a filter', (t) => {
+  for (const [i, type] of lasers.entries()) {
+    const sim = new Simulation([
+      center(type, -11, 8),
+      center(filters[i], 0, 8, 90),
+      center('photocell', 11, 8),
+    ])
+    t.after(() => sim.dispose())
+    const [source, filter, target] = sim.nodes
+    sim.step()
+    sim.step()
+    assert.ok(source.active && source.rays[0].length > 0 && !target.active)
+    while (sim.time + dt < 0.1) sim.step()
+    assert.ok(filter.active && target.active, type)
+    assert.ok(source.activatedAt < filter.activatedAt && filter.activatedAt < target.activatedAt)
+  }
+})
+
+test('a mirror sounds once per beam arrival and again when a falling blocker clears', (t) => {
+  const flashes = []
+  const sim = new Simulation(
+    [center('laser', -9, 8), center('ball', -4, 10), center('mirror', 0, 8, 45)],
+    {},
+    (name, volume, x, type) => {
+      if (type === 'mirror' && name === 'spark') flashes.push(sim.time)
+    },
+  )
+  t.after(() => sim.dispose())
+  for (let i = 0; i < 180; i++) sim.step()
+  assert.equal(flashes.length, 2)
+  assert.ok(flashes[0] < 0.05 && flashes[1] > 0.6)
+})
 
 test('Only matching laser and filter pairs light the cell', (t) => {
   for (const [i, source] of lasers.entries()) {

@@ -3,7 +3,9 @@ import { facing } from '../../orientation.js'
 
 // Limit loops between parallel mirrors and the branching factor of splitters.
 export const segmentLimit = 16
-const speed = 15
+// One board width in 1/12 second. Every branch spends the same distance
+// budget, so a reflection doesn't introduce another startup delay.
+export const beamSpeed = 288
 // Exaggerated dispersion keeps three distinct paths readable at the scale
 // of the board. Both faces use Snell's law, including internal reflection.
 const index = { red: 1.33, green: 1.5, blue: 1.65 }
@@ -97,6 +99,14 @@ function activate(n, sim, cue) {
   if (cue) sim.sound(cue, 0.55, n.x, n.type)
 }
 
+// A single flash on entry, including when a moving obstruction clears.
+// Ignore the return trip through a prism and steady contact on later ticks.
+function glint(hit, sim) {
+  if (!hit.active) activate(hit, sim, 'spark')
+  else if (sim.time - hit.pulse > 0.06) sim.sound('spark', 0.48, hit.x, hit.type)
+  hit.pulse = sim.time
+}
+
 function receive(hit, sim) {
   if (hit.active) return
   const pos = hit.body.translation()
@@ -111,8 +121,9 @@ function receive(hit, sim) {
   }
 }
 
-function trace(n, sim) {
-  const range = (sim.time - 0.2) * speed
+function trace(n, sim, dt) {
+  // The first world step populates Rapier's ray-query index.
+  const range = (sim.time - dt) * beamSpeed
   if (range <= 0) return
   activate(n, sim, 'zap')
   const origin = n.body.translation()
@@ -172,16 +183,14 @@ function trace(n, sim) {
     if (hit.type === 'prism') {
       const direction = refract(u, v, cast.normal, band, inside)
       if (direction) fronts.push({ ...next, ...direction })
-      activate(hit, sim, 'spark')
-      hit.pulse = sim.time
+      glint(hit, sim)
       continue
     }
     if (!crosses) {
       receive(hit, sim)
       continue
     }
-    activate(hit, sim, 'spark')
-    hit.pulse = sim.time
+    glint(hit, sim)
     if (filter) {
       fronts.push({ ...next, u, v })
       continue

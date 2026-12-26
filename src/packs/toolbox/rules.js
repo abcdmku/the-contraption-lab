@@ -25,13 +25,13 @@ function along(n, sim, x, y, length) {
 function start(n, sim, cue) {
   if (n.started) return
   n.started = true
-  sim.sound(cue, 0.6, n.x)
+  sim.sound(cue, 0.6, n.x, n.type)
 }
-function remove(n, sim, cue) {
+function remove(n, sim, cue, x = n.body.translation().x) {
   n.spent = true
   n.pulse = sim.time
   n.body.setEnabled(false)
-  sim.sound(cue, 0.8, n.x)
+  sim.sound(cue, 0.8, x, n.type)
 }
 
 // A spring-loaded bit advances, strikes on its outward stroke, and retracts.
@@ -61,7 +61,7 @@ function drill(n, sim) {
   const impulse = (8 - u * velocity.x - v * velocity.y) / (1 / 3 + inverseMass)
   if (impulse <= 0) return
   b.applyImpulseAtPoint(xy(u * impulse, v * impulse), contact, true)
-  sim.sound('knock', 0.7, n.x)
+  sim.sound('knock', 0.7, contact.x, n.type)
 }
 
 // The blade only cuts wood along its cutting edge. Losing contact or
@@ -82,8 +82,15 @@ function saw(n, sim, dt) {
     n.progress = 0
   }
   if (!target || !timber.has(target.type) || target.spent) return
+  // The blade can chatter against a moving crate. Sound the first bite
+  // and the final snap at the teeth, even on a very long plank.
+  const cutX = () => point(n, 0.24 + hit.timeOfImpact, -0.02).x
+  if (!n.progress && sim.time - (n.lastBite ?? -1) > 0.25) {
+    sim.sound('squeak', 0.82, cutX(), n.type)
+    n.lastBite = sim.time
+  }
   n.progress += dt
-  if (n.progress >= (target.type === 'plank' ? 0.32 : 0.64)) remove(target, sim, 'knock')
+  if (n.progress >= (target.type === 'plank' ? 0.32 : 0.64)) remove(target, sim, 'knock', cutX())
 }
 
 // A pressure difference drops off with distance and is blocked by walls.
@@ -93,7 +100,7 @@ function pull(n, sim, dt) {
   const magnet = n.type === 'electromagnet'
   start(n, sim, magnet ? 'zap' : 'whoosh')
   const on = !magnet || (sim.time - n.activatedAt) % 3 < 1.8
-  if (n.on !== undefined && n.on !== on) sim.sound(on ? 'zap' : 'switch', 0.6, n.x)
+  if (n.on !== undefined && n.on !== on) sim.sound(on ? 'zap' : 'switch', 0.6, n.x, n.type)
   n.on = on
   if (!on) return
   const { intake, range, width, spread } = jets.vacuum

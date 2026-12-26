@@ -2,11 +2,11 @@ import { size, spheres } from '../../parts.js'
 import { facing } from '../../orientation.js'
 
 const xy = (x, y) => ({ x, y, z: 0 })
-function pulse(n, sim, cue) {
+function pulse(n, sim, cue, x = n.body.translation().x) {
   n.active = true
   n.activatedAt ??= sim.time
   n.pulse = sim.time
-  sim.sound(cue)
+  sim.sound(cue, 0.75, x, n.type)
 }
 
 // Contacts and ejection velocities are expressed in the device's own plane.
@@ -44,7 +44,7 @@ function flipper(n, sim, dt) {
       const reach = (0.26 + r + (hinge - hit) * Math.sin(strikeAngle)) / Math.cos(strikeAngle)
       if (Math.abs(hit) > 1.24 || y + vy * lead + n.c * fall > reach) return
       n.speed = speed
-      pulse(n, sim, 'switch')
+      pulse(n, sim, 'switch', n.x + facing(n) * hinge * n.c)
       return true
     })
   }
@@ -57,7 +57,10 @@ function flipper(n, sim, dt) {
     xy(n.x + s * (n.c - Math.cos(angle)), n.y + 0.26 + s * (n.s - Math.sin(angle))),
   )
   n.body.setNextKinematicRotation({ x: 0, y: 0, z: Math.sin(angle / 2), w: Math.cos(angle / 2) })
-  if (!sweep) n.speed = 0
+  if (!sweep) {
+    n.speed = 0
+    sim.sound('click', 0.42, n.x + s * n.c, n.type)
+  }
 }
 function plunger(n, sim, dt) {
   if (sim.time - n.pulse < 0.4) return
@@ -77,7 +80,7 @@ function plunger(n, sim, dt) {
       n.loaded = ball
       ball.inLauncher = true
       n.cocked = sim.time
-      sim.sound('click')
+      sim.sound('click', 0.55, ball.body.translation().x, n.type)
       return true
     })
   }
@@ -98,7 +101,7 @@ function plunger(n, sim, dt) {
     n.loaded = null
     if (ball.spent) return
     ball.body.setLinvel(vector(n, n.drift, travel * n.omega), true)
-    pulse(n, sim, 'boing')
+    pulse(n, sim, 'boing', p.x - 0.9 * n.s)
   }
 }
 function rollover(n, sim) {

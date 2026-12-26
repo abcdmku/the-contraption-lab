@@ -5,10 +5,10 @@ const vec = (x, y) => ({ x, y, z: 0 })
 const turn = (a) => ({ x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) })
 const delay = (n) => n.delay ?? definitions[n.type].defaultDelay
 
-function trigger(n, sim, sound) {
+function trigger(n, sim, sound, x = n.x) {
   n.active = true
   n.activatedAt = n.pulse = sim.time
-  sim.sound(sound, 0.7, n.x)
+  sim.sound(sound, 0.7, x, n.type)
 }
 
 function timer(n, sim) {
@@ -23,7 +23,7 @@ function timer(n, sim) {
 function hopper(n, sim) {
   const time = sim.time - delay(n)
   if (time < 0 || n.opening === 1) return
-  if (!n.active) trigger(n, sim, 'switch')
+  if (!n.active) trigger(n, sim, 'shutter', n.x + 0.765 * n.s)
   const t = Math.min(1, time / 0.18)
   n.opening = t * t * (3 - 2 * t)
   for (const side of [-1, 1]) {
@@ -62,7 +62,7 @@ function beat(n, sim) {
     n.ticks = count
     n.active = true
     n.pulse = sim.time
-    sim.sound('click', 0.25, n.x)
+    sim.sound('click', 0.35, n.arm.collider(1).translation().x, n.type)
   }
 }
 
@@ -76,10 +76,11 @@ function brew(n, sim) {
   const p = n.body.translation()
   const f = facing(n)
   const x = 0.85 * f
-  sim.spawn('coffeeDrop', p.x + x * n.c - 0.05 * n.s, p.y + x * n.s + 0.05 * n.c, n.s * 1.5, -n.c * 1.5)
+  const spoutX = p.x + x * n.c - 0.05 * n.s
+  sim.spawn('coffeeDrop', spoutX, p.y + x * n.s + 0.05 * n.c, n.s * 1.5, -n.c * 1.5)
   n.poured = i + 1
   n.pulse = sim.time
-  sim.sound('pop', 0.25, n.x)
+  sim.sound('drip', 0.48, spoutX, n.type)
 }
 
 export const definitions = {

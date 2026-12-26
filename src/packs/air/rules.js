@@ -12,7 +12,7 @@ function latch(n, sim, cue) {
   if (n.active) return
   n.active = true
   n.activatedAt = sim.time
-  if (cue) sim.sound(cue)
+  if (cue) sim.sound(cue, 0.65, n.body.translation().x, n.type)
 }
 function push(n, x, y) {
   const mass = n.body.mass()
@@ -46,7 +46,7 @@ function bellows(n, sim, dt) {
       latch(n, sim)
       n.stroke = stroke
       n.pulse = sim.time
-      sim.sound('whoosh')
+      sim.sound('whoosh', 0.35 + 0.55 * stroke, n.x + facing(n) * n.c * 1.2, n.type)
     }
   }
   if (sim.time - n.pulse > 0.27) return
@@ -109,7 +109,7 @@ function needle(n, sim, dt) {
     balloon.pulse = sim.time
     balloon.spent = true
     balloon.body.setEnabled(false)
-    sim.sound('pop')
+    sim.sound('pop', 0.85, p.x, n.type)
   }
 }
 // Use the actual pose after collisions. Paper resists motion through the
@@ -136,6 +136,7 @@ function drag(n, dt, canopy) {
 function glide(n, sim, dt) {
   if (!n.launched) {
     n.launched = true
+    sim.sound('whoosh', 0.45, n.body.translation().x, n.type)
     push(n, facing(n) * 4.6 * n.c, facing(n) * 4.6 * n.s)
   }
   drag(n, dt, false)
@@ -143,6 +144,10 @@ function glide(n, sim, dt) {
 
 function descend(n, sim, dt) {
   drag(n, dt, true)
+  if (!n.deployed && n.inflation >= 0.75) {
+    n.deployed = true
+    sim.sound('whoosh', 0.58, n.body.translation().x, n.type)
+  }
 }
 
 export const definitions = {

@@ -22,11 +22,17 @@ function plateContact(n, index, obj, dt) {
 
 function skillet(n, sim, dt) {
   if (sim.time - n.pulse < 0.31) return
+  let cue, x
   for (const item of sim.loose) {
     const hit = plateContact(n, 0, item, dt)
     if (!hit) continue
-    if ((item.type === 'egg' || item.type === 'toast') && !item.active) start(item, sim)
-    if (sim.time - n.pulse > 0.1) sim.sound('pop')
+    const cooking = (item.type === 'egg' || item.type === 'toast') && !item.active
+    if (cooking) start(item, sim)
+    // A pan toss is one action even if several objects land together.
+    if (!cue || cooking) {
+      cue = cooking ? 'sizzle' : 'pop'
+      x = hit.point.x
+    }
     start(n, sim)
     n.pulse = sim.time
     // A finite-mass pan sweeps sideways while its spring releases energy.
@@ -55,6 +61,7 @@ function skillet(n, sim, dt) {
       true,
     )
   }
+  if (cue) sim.sound(cue, 0.75, x, n.type)
 }
 
 function toaster(n, sim) {
@@ -63,7 +70,7 @@ function toaster(n, sim) {
   const slice = sim.spawn('toast', p.x - 1.18 * n.s, p.y + 1.18 * n.c, -13.5 * n.s, 13.5 * n.c)
   slice.body.setRotation({ x: 0, y: 0, z: Math.sin(n.a / 2), w: Math.cos(n.a / 2) }, true)
   start(n, sim)
-  sim.sound('bell')
+  sim.sound('bell', 0.75, slice.body.translation().x, n.type)
 }
 
 function kettle(n, sim, dt) {
@@ -73,7 +80,7 @@ function kettle(n, sim, dt) {
     const pressed = sim.loose.some((o) => plateContact(n, 1, o, dt))
     if (!pluggedIn && !pressed) return
     start(n, sim)
-    sim.sound('squeak')
+    sim.sound('kettle', 0.78, origin.x + facing(n) * n.c * 0.854 - n.s * 0.805, n.type)
   }
   // A continuous jet leaves the spout in the kettle's local +Y direction.
   for (const o of sim.loose) {

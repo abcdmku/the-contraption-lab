@@ -43,17 +43,15 @@ export default {
   blurb: 'Two lasers weave a net of diamonds. Can a tennis ball light the fuse?',
   icon: 'greenLaser',
   aqua: false,
-  duration: 8,
+  duration: 4.8,
   build,
   links: [],
   cables,
   cuts: [],
   cues: [
-    [0, 'Red and blue race from corner to corner.'],
-    [2.2, 'Watch the two cannons below.'],
-    [3.7, 'Two shots open the gates!'],
-    [4.9, 'Eight cells lit. Watch the sparks spread.'],
-    [6.4, 'Twin liftoff!'],
+    [0, 'Two shots open the gates!'],
+    [0.95, 'Eight cells lit. Watch the sparks spread.'],
+    [2.85, 'Twin liftoff!'],
   ],
   check({ nodes }) {
     const lit = (type) => nodes.filter((n) => n.type === type && n.active).length

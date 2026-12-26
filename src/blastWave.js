@@ -144,7 +144,7 @@ export function blastWave(sim, center) {
     else {
       n.active = true
       n.activatedAt = sim.time
-      sim.sound('spark', 0.75, p.x)
+      sim.sound('spark', 0.75, p.x, n.type)
     }
   }
   for (const item of sim.loose) {

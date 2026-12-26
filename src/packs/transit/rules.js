@@ -5,7 +5,7 @@ const xy = (x, y) => ({ x, y, z: 0 })
 function latch(n, sim, cue) {
   n.active = true
   n.activatedAt = sim.time
-  sim.sound(cue)
+  sim.sound(cue, 1, n.body.translation().x, n.type)
 }
 
 // Measure traction in the surface's frame. The load on each tire limits
@@ -66,6 +66,10 @@ function truck(n, sim, dt) {
     b.applyImpulseAtPoint(xy(x * impulse, y * impulse), point, true)
     if (ground.isDynamic()) ground.applyImpulseAtPoint(xy(-x * impulse, -y * impulse), point, true)
   }
+  if (wheels && n.braking && n.holdUntil <= sim.time) {
+    sim.sound('motor', 0.52, b.translation().x, n.type)
+    n.braking = false
+  }
   if (wheels) n.wheelSpeed = rollingSpeed / wheels
   n.turns = (n.turns || 0) + ((n.wheelSpeed || 0) * dt) / 0.252
 }
@@ -105,6 +109,11 @@ function drawbridge(n, sim) {
   // the pin sits .2 units above the bottom of the raised four-unit span.
   const t = Math.min(1, (sim.time - n.activatedAt) / 0.8)
   const a = n.a - facing(n) * Math.PI * 0.5 * (t * t * (3 - 2 * t))
+  if (t === 1 && !n.lowered) {
+    // The far end strikes the opposite pier.
+    sim.sound('knock', 0.84, n.x + 1.8 * n.s - 3.8 * Math.sin(a), n.type)
+    n.lowered = true
+  }
   n.body.setNextKinematicTranslation(
     xy(n.x + 1.8 * (n.s - Math.sin(a)), n.y + 2 + 1.8 * (Math.cos(a) - n.c)),
   )
@@ -128,9 +137,11 @@ function freightLift(n, sim) {
           const cargo = sim.loose.find((obj) => obj.body.handle === load.handle)
           if (cargo?.type === 'truck') {
             cargo.holdUntil = sim.time + 1.86
+            cargo.braking = true
             // The wheel brake arrests rolling along the lift deck only.
             const v = load.linvel()
             const brake = -load.mass() * (v.x * n.c + v.y * n.s)
+            if (Math.abs(brake) > 0.5 * load.mass()) sim.sound('squeak', 0.53, p.x, cargo.type)
             load.applyImpulse(xy(brake * n.c, brake * n.s), true)
           }
         }
@@ -139,7 +150,9 @@ function freightLift(n, sim) {
   }
   if (!n.active) return
   const t = Math.min(1, (sim.time - n.activatedAt) / 1.8)
-  const rise = (n.rise = 4 * t * t * (3 - 2 * t))
+  const rise = 4 * t * t * (3 - 2 * t)
+  if (rise === 4 && n.rise !== rise) sim.sound('knock', 0.63, n.x - n.s * rise, n.type)
+  n.rise = rise
   n.body.setNextKinematicTranslation(xy(n.x - n.s * rise, n.y + 0.25 + n.c * rise))
 }
 

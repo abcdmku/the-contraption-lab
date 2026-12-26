@@ -30,7 +30,7 @@ function flint(n, sim, dt) {
   if (sim.time - n.pulse < burnTime.flint || !struck(n, sim, dt)) return
   n.active = true
   n.activatedAt = n.pulse = sim.time
-  sim.sound('spark', 0.85, n.x)
+  sim.sound('spark', 0.85, n.x, n.type)
 }
 
 function press(n, sim, dt) {
@@ -38,7 +38,7 @@ function press(n, sim, dt) {
     if (!struck(n, sim, dt)) return
     n.active = true
     n.activatedAt = n.pulse = sim.time
-    sim.sound('switch', 0.85, n.x)
+    sim.sound('switch', 0.85, n.x, n.type)
   }
   if (n.drop === stroke) return
   n.drop = stroke * Math.min(1, (sim.time - n.pulse) / strokeTime)
@@ -73,7 +73,7 @@ function receiver(n, sim) {
     if (!n.controls.some((m) => m.active && sim.time - m.pulse >= strokeTime + 0.09)) return
     n.active = true
     n.activatedAt = sim.time
-    sim.sound('zap', 0.6, n.x)
+    sim.sound('zap', 0.6, n.x, n.type)
   }
   if (sim.time - n.activatedAt >= (n.delay ?? definitions.remoteBomb.defaultDelay)) sim.explode(n)
 }

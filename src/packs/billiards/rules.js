@@ -43,7 +43,7 @@ function pocket(n, sim, dt) {
     n.caught = ball.type
     n.offX = facing(n) * (n.c * x + n.s * y)
     n.offY = n.c * y - n.s * x
-    sim.sound('bell')
+    sim.sound('pocket', 0.7 + 0.2 * Math.min(1, Math.sqrt(speed2) / 8), p.x, n.type)
   }
 }
 
@@ -61,7 +61,7 @@ function poolCue(n, sim) {
   if (t < 0) return
   if (!n.active) {
     n.active = true
-    sim.sound('click')
+    sim.sound('click', 0.55, n.x + 1.75 * facing(n) * n.c, n.type)
   }
   // Follow through, then ease the cue back.
   const out = Math.sin((Math.min(1, t / 0.16) * Math.PI) / 2)
@@ -99,7 +99,7 @@ function boxingGlove(n, sim, dt) {
       if (!hit || hit.closing < 0.2 || hit.normal.y * n.c - hit.normal.x * n.s < 0.5) continue
       n.active = true
       n.pulse = sim.time
-      sim.sound('boing')
+      sim.sound('boing', 0.85, hit.point.x, n.type)
       break
     }
   }

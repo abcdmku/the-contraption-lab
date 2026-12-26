@@ -4,7 +4,7 @@ function lightUp(node, sim, sound) {
   if (node.active) return
   node.active = true
   node.activatedAt = sim.time
-  if (sound) sim.sound(sound)
+  if (sound) sim.sound(sound, 0.7, node.body.translation().x, node.type)
 }
 
 // A mouse can arrive from either direction. Park it in the wheel or doorway,
@@ -47,6 +47,10 @@ function traction(n, sim, dt) {
     relative = (v.x - surface.x) * tx + (v.y - surface.y) * ty
   const drive = facing(n) * n.facing
   if (drive * relative >= 3.4) return
+  if (!n.wound) {
+    n.wound = true
+    sim.sound('click', 0.48, point.x, n.type)
+  }
   const impulse = body.mass() * drive * Math.min(15 * dt, 3.4 - drive * relative)
   body.applyImpulse({ x: tx * impulse, y: ty * impulse, z: 0 }, true)
   if (floor.isDynamic())
@@ -111,7 +115,7 @@ function spring(n, sim, dt) {
       if (!hit || hit.normal1.y * n.c - hit.normal1.x * n.s < 0.9) continue
       n.pulse = sim.time
       lightUp(n, sim)
-      sim.sound('boing')
+      sim.sound('boing', 0.8, hit.point1.x, n.type)
       // Release stored spring energy along the cushion normal. Preserve
       // the full sideways speed and a fraction of the incoming energy.
       const impulse = m.body.mass() * (Math.hypot(9.4, speed * 0.45) - speed)

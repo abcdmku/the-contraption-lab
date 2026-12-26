@@ -322,7 +322,8 @@ export function theater({ enter, restore, remix, toggleSound, isMuted }) {
     if (show || id === 'all') {
       play(show ? shows.indexOf(show) : 0, id === 'all')
       // A deep link starts before the browser will allow Web Audio. The
-      // first tap on the speaker should enable audio instead of muting it.
+      // speaker replays the opening, even if the last shot already fired.
+      // Other controls unlock sound without changing the playhead.
       if (!isMuted() && !navigator.userActivation?.hasBeenActive) {
         const speaker = $('show-sound')
         const original = speaker.onclick
@@ -330,7 +331,7 @@ export function theater({ enter, restore, remix, toggleSound, isMuted }) {
           speaker.title = text
           speaker.setAttribute('aria-label', text)
         }
-        label('Enable sound')
+        label('Replay with sound')
         speaker.classList.add('silent-start')
         function heard() {
           label('Toggle sound')
@@ -344,7 +345,7 @@ export function theater({ enter, restore, remix, toggleSound, isMuted }) {
         }
         speaker.onclick = () => {
           heard()
-          sound('click')
+          if (take) play(index, playingAll)
         }
         window.addEventListener('pointerdown', gesture)
         window.addEventListener('keydown', gesture)

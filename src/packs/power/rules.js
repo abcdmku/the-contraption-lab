@@ -32,7 +32,7 @@ export function powerConnections(items) {
 function energize(n, sim, cue) {
   n.active = true
   n.activatedAt = sim.time
-  sim.sound(cue, 0.64)
+  sim.sound(cue, 0.64, n.x, n.type)
 }
 function transmit(n, sim) {
   if (!n.active || n.sent || sim.time - n.activatedAt < 0.15) return
@@ -106,7 +106,7 @@ function strike(n, sim) {
   const impulse = ((1 + restitution) * closing) / invMass
   body.applyImpulseAtPoint({ x: impulse * x, y: impulse * y, z: 0 }, point, true)
   n.pulse = sim.time
-  sim.sound('knock')
+  sim.sound('knock', 1, point.x, n.type)
 }
 
 export const definitions = {
@@ -170,7 +170,7 @@ export const definitions = {
     step(n, sim) {
       if (n.started === undefined && powered(n, sim)) {
         n.started = sim.time
-        sim.sound('click')
+        sim.sound('click', 0.72, n.x, n.type)
       }
       if (!n.active && sim.time - n.started >= 1) energize(n, sim, 'switch')
       transmit(n, sim)

@@ -16,6 +16,8 @@ const devices = new Set([
   'bell',
 ])
 const xy = (x, y) => ({ x, y, z: 0 })
+// Wired drives get their start cue when the circuit actually goes live.
+const selfStarting = { fan: 'whoosh', belt: 'motor', jack: 'squeak', rotor: 'motor', blimp: 'whoosh' }
 
 function pulse(sim, node, sound) {
   node.active = true
@@ -80,6 +82,7 @@ function interact(sim, dt, m, c, s) {
     ay = f * s
   const hw = (m.length || parts[m.type][1]) / 2,
     hh = parts[m.type][2] / 2
+  let attracting = false
   for (const n of sim.loose) {
     if (n.spent || n.inLauncher || !n.body.isEnabled()) continue
     const b = n.body,
@@ -106,6 +109,7 @@ function interact(sim, dt, m, c, s) {
           w = pole - y,
           r = Math.hypot(u, w)
         if (r < 0.02 || r > 5) continue
+        attracting = true
         const k = (dt * 58) / ((r + 0.45) * r)
         b.applyImpulse(xy((u * ax - w * s) * k, (u * ay + w * c) * k), true)
       }
@@ -151,6 +155,13 @@ function interact(sim, dt, m, c, s) {
         break
     }
   }
+  if (m.type === 'magnet') {
+    if (attracting && !m.attracting && sim.time - (m.lastPull ?? -1) > 0.45) {
+      sim.sound('zap', 0.4, m.x, m.type)
+      m.lastPull = sim.time
+    }
+    m.attracting = attracting
+  }
   // Deliver a blast in the same tick even if the receiver was added first.
   if (m.type === 'horn' && sim.time - m.pulse < 0.17)
     for (const n of sim.loose) {
@@ -170,12 +181,16 @@ export function drive(sim, dt) {
     const a = n.a ?? rad(n.angle),
       c = n.c ?? Math.cos(a),
       s = n.s ?? Math.sin(a)
+    if (!sim.stepped && !n.wired && selfStarting[n.type]) sim.sound(selfStarting[n.type], 0.48, n.x, n.type)
     switch (n.type) {
       case 'gate':
         if (sim.open) {
-          if (!n.active) pulse(sim, n)
+          if (!n.active) pulse(sim, n, 'motor')
           const dy = Math.min(3, 9 * (sim.time - n.pulse))
-          n.body.setNextKinematicTranslation(xy(n.x + s * dy, n.y + parts.gate[2] / 2 - c * dy))
+          const x = n.x + s * dy
+          if (dy === 3 && n.travel !== dy) sim.sound('knock', 0.8, x, n.type)
+          n.travel = dy
+          n.body.setNextKinematicTranslation(xy(x, n.y + parts.gate[2] / 2 - c * dy))
         }
         break
       case 'rotor': {
@@ -187,10 +202,11 @@ export function drive(sim, dt) {
         // A loose jack operates immediately. A jack wired to a motor or
         // outlet waits for that part of the machine to turn on.
         const elapsed = n.wired ? sim.time - (n.activatedAt ?? sim.time) : sim.time
-        n.extension = Math.min(2.4, elapsed * 1.5)
-        n.body.setNextKinematicTranslation(
-          xy(n.x - s * n.extension, n.y + parts.jack[2] / 2 + c * n.extension),
-        )
+        const extension = Math.min(2.4, elapsed * 1.5)
+        const x = n.x - s * extension
+        if (extension === 2.4 && n.extension !== extension) sim.sound('knock', 0.64, x, n.type)
+        n.extension = extension
+        n.body.setNextKinematicTranslation(xy(x, n.y + parts.jack[2] / 2 + c * extension))
         break
       }
       case 'blimp': {

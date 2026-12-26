@@ -1,10 +1,10 @@
 import { contact } from '../../contact.js'
 import { facing } from '../../orientation.js'
 
-function activate(n, sim, cue) {
+function activate(n, sim, cue, x) {
   n.active = true
   n.activatedAt = sim.time
-  sim.sound(cue, 0.8, n.body.translation().x)
+  sim.sound(cue, 0.8, x, n.type)
 }
 
 function crack(n, sim, dt) {
@@ -18,7 +18,7 @@ function crack(n, sim, dt) {
     if (!hit || hit.closing <= 0) continue
     const energy = 0.5 * other.body.mass() * hit.closing ** 2
     if (energy < 4) continue
-    activate(n, sim, 'glass')
+    activate(n, sim, 'glass', hit.point.x)
     glass.setEnabled(false)
     // The fish jumps out of the broken bowl in its local forward direction.
     // Transfer some of the shock while keeping the striker free to continue.
@@ -80,8 +80,9 @@ function chase(n, sim, dt) {
   const dx = target.body.translation().x - p.x
   const sign = Math.sign(dx) || facing(n)
   n.heading = sign * facing(n)
-  if (contact(body.collider(0), target, distance - 1, dt)) {
-    activate(n, sim, 'squeak')
+  const hit = contact(body.collider(0), target, distance - 1, dt)
+  if (hit) {
+    activate(n, sim, 'squeak', hit.point.x)
     target.body.setEnabled(false)
     target.spent = true
     return
@@ -113,7 +114,7 @@ function catchPet(n, sim) {
       const x = f * (dx * n.c + dy * n.s),
         y = dy * n.c - dx * n.s
       if (x < -0.18 || x > 0.72 || Math.abs(y) > 0.51) continue
-      activate(n, sim, 'switch')
+      activate(n, sim, 'switch', q.x)
       break
     }
   }
@@ -124,6 +125,7 @@ function catchPet(n, sim) {
   const h = 0.04 + 0.76 * n.closed
   door.setHalfExtents({ x: 0.06, y: h, z: 0.54 })
   door.setTranslationWrtParent({ x: -1.33 * f, y: 0.8 - h, z: 0 })
+  if (n.closed === 1) sim.sound('shutter', 0.85, p.x - 1.33 * f * n.c + 0.8 * n.s, n.type)
 }
 
 export const definitions = {

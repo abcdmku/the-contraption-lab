@@ -10,7 +10,7 @@ The 3D workshop is drawn on a low-resolution pixel grid. Outlines, a 16-step ram
 
 ## Demo Theater
 
-[Watch the whole reel](https://abcdmku.github.io/the-contraption-lab/?demo=all) or press **M** in the game to pick a show. Click anywhere in the game to enable sound on a direct link. Each machine runs live on the same physics engine as the puzzles.
+[Watch the whole reel](https://abcdmku.github.io/the-contraption-lab/?demo=all) or press **M** in the game to pick a show. On a direct link, click the speaker to **Replay with sound** from the opening shot or click the board to hear the rest of the show. Each machine runs live on the same physics engine as the puzzles.
 
 | Show | Watch for |
 | --- | --- |
@@ -38,7 +38,7 @@ Choose **Remix** to edit every part of a demo. Each show saves its own copy sepa
 - Open the flag to search puzzles by title or number. Select the hammer for free build, then select it again to open the parts bin. In portrait mode, choose Free build from the puzzle list and use the bulb to browse parts.
 - The gold placement guides help align a part with a hint. A red outline warns of overlap. Watching a solution leaves your own machine and score intact.
 - Progress and designs save in the current browser. The disk menu exports and imports a machine as a JSON file, including ropes, wires, drive belts and disconnected pairs. Older machine files still load.
-- Sound starts after your first interaction. The disk menu has separate music and effects levels. The speaker mutes both. The soundtrack is an original 96-second instrumental loop. Machine sounds follow the action across the stereo field.
+- Sound starts after your first interaction. The disk menu has separate music and effects levels. The speaker mutes both. The soundtrack is an original 96-second instrumental loop. Listen for the change from a tap to a shatter on glass, beam reflections and the rising pitch of rocket exhaust. Pause or scrub a demo to silence the machine, then resume to hear whatever is still running.
 
 ## Wind and blasts
 

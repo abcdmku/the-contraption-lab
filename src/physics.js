@@ -57,7 +57,7 @@ export class Simulation {
     this.stepped = false
     this.open = false
     this.won = false
-    this.lastHit = -1
+    this.lastHit = new Map()
     this.nodes = items.map((p) => this.add(p))
     prepareCircuits(this.nodes, this.level)
     this.loose = this.nodes.filter((n) => dynamic.includes(n.type))
@@ -197,7 +197,7 @@ export class Simulation {
     this.stepped = true
     for (const n of this.loose) keepInPlane(n.body)
     this.events.drainCollisionEvents((a, b, began) => {
-      if (!began || this.time - this.lastHit < 0.049) return
+      if (!began) return
       const left = this.world.getCollider(a),
         right = this.world.getCollider(b)
       if (left.isSensor() || right.isSensor()) return
@@ -222,7 +222,6 @@ export class Simulation {
       // A very brief CCD hit may already have separated by the end of this step.
       if (x === undefined) impact = Math.max(impact, Math.hypot(v.x - u.x, v.y - u.y))
       if (impact > 0.74) {
-        this.lastHit = this.time
         const billiard = [first, second].find((body) =>
           ['cueBall', 'stripeBall'].includes(body.userData.type),
         )
@@ -231,6 +230,11 @@ export class Simulation {
         // even when Rapier reports the ramp before the ball.
         x ??= (first.isDynamic() ? first : second).translation().x
         const other = first === surface ? second : first
+        // Suppress chatter from a resting pair, never an unrelated impact
+        // elsewhere on the board. Compound colliders share one body handle.
+        const pair = Math.min(first.handle, second.handle) + '/' + Math.max(first.handle, second.handle)
+        if (this.time - (this.lastHit.get(pair) ?? -1) < 0.049) return
+        this.lastHit.set(pair, this.time)
         this.sound('knock', Math.min(1, impact / 6), x, surface.userData.type, other.userData.type)
       }
     })

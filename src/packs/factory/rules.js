@@ -5,7 +5,7 @@ import { facing } from '../../orientation.js'
 function trigger(n, sim, sound) {
   n.active = true
   n.pulse = n.activatedAt = sim.time
-  sim.sound(sound)
+  sim.sound(sound, 1, n.x, n.type)
 }
 
 // A small capture region inside the mouth keeps the feed rolls from
@@ -70,7 +70,7 @@ export const definitions = {
         sim.spawn('marble', pos.x + v.x, pos.y + v.y, v.x, v.y)
         n.batch--
         n.pulse = sim.time
-        sim.sound('drop')
+        sim.sound('drop', 0.76, pos.x + v.x, n.type)
       }
     },
   },
@@ -149,6 +149,8 @@ export const definitions = {
       const reach = Math.min(2, Math.max(0, (t - 0.65) * 6), Math.max(0, (2.55 - t) * 2))
       if (reach > 0 && !n.stroke) trigger(n, sim, 'whoosh')
       if (reach !== n.stroke) {
+        if (reach === 2) sim.sound('knock', 0.74, n.x + local(n, reach + 0.743, 0).x, n.type)
+        if (!reach && n.stroke) sim.sound('switch', 0.48, n.x, n.type)
         n.shaft ??= pistonHousing(n, sim)
         const half = 0.124 + reach / 2
         n.shaft.setHalfExtents({ x: half, y: 0.24, z: 0.24 })
